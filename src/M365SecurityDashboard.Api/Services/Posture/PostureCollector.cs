@@ -64,7 +64,9 @@ public sealed class PostureCollector(GraphApiClient graph, ILogger<PostureCollec
         var simulations = TryAsync("attack simulations", async () =>
         {
             var since = DateTimeOffset.UtcNow.AddDays(-90);
-            var sims = await graph.GetCollectionAsync("/v1.0/security/attackSimulation/simulations?$top=50", ct);
+            var read = await graph.ReadCollectionAsync("/v1.0/security/attackSimulation/simulations?$top=50", ct);
+            if (!read.Complete) throw new PartialReadException("Only some attack simulations could be read; try again later.");
+            var sims = read.Items;
             return sims.Count(x => Date(x, "launchDateTime") is { } d ? d >= since : Date(x, "createdDateTime") is { } c && c >= since);
         }, "AttackSimulation.ReadWrite.All");
         var secureScore = TryAsync("Secure Score", async () =>

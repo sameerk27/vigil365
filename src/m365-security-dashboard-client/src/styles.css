@@ -923,6 +923,19 @@ tr.clickable:focus-visible,
 /* ── Misc ────────────────────────────────────────────────────────────────── */
 .chart-empty { color: var(--color-faint); font-size: var(--fs-sm); text-align: center; padding: 20px; }
 
+.partial-banner {
+  margin: 0 24px 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-ctl);
+  background: var(--status-warn-bg); border: 1px solid var(--status-warn-border);
+  color: var(--status-warn-text); font-size: var(--fs-base);
+}
+.section-notes { margin: 0 0 10px; padding: 8px 12px; border-radius: var(--radius-ctl);
+  background: var(--status-warn-bg); border: 1px solid var(--status-warn-border);
+  color: var(--status-warn-text); font-size: var(--fs-sm); }
+.section-notes p { margin: 0; }
+.section-notes p + p { margin-top: 4px; }
+
 .err-banner {
   margin: 0 24px 0;
   padding: 10px 14px;

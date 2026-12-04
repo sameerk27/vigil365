@@ -3,7 +3,7 @@ import { Monitor, XCircle, Clock, ShieldAlert, Search, Laptop, CheckCircle, Eye,
 import { DevicesData, SecurityAlert, MdeVulnerabilitiesData, MdeAlert } from "../services/types";
 import { pctTone, fmtDate, relTime } from "../services/utils";
 import { consumeNavSeed, crossNavigate } from "../services/api";
-import { KpiTile, Card, Badge, EmptyState, MiniBarChart, InfoRow, CircleGauge, ExportDropdown, SectHdr, rowActivation, SeverityFilter, DefenderAlertModal, AlertRow, SeverityStatRow } from "../components/SharedComponents";
+import { KpiTile, Card, Badge, EmptyState, MiniBarChart, InfoRow, CircleGauge, ExportDropdown, SectHdr, rowActivation, SeverityFilter, DefenderAlertModal, AlertRow, SeverityStatRow, SectionNotes } from "../components/SharedComponents";
 
 export function DevicesPage({ devices, alerts, mdeVulnerabilities, onAlertClick }:
   { devices: DevicesData|null; alerts: SecurityAlert[]; mdeVulnerabilities: MdeVulnerabilitiesData|null; onAlertClick:(a:SecurityAlert)=>void }) {
@@ -72,10 +72,14 @@ export function DevicesPage({ devices, alerts, mdeVulnerabilities, onAlertClick 
     return items;
   }, [mdeVulnerabilities, mdeSev, mdeSearch]);
 
-  const devComplPct = devices ? devices.compliancePct : 0;
+  // totalDevices and compliancePct are null when Graph could not count the managed
+  // devices; the tiles then say unknown rather than work from a guessed total.
+  const devTotal = devices?.totalDevices ?? 0;
+  const devComplPct = devices?.compliancePct ?? 0;
+  const devKnown = !!devices && devTotal > 0 && devices.compliancePct != null;
 
   const complianceData = [
-    { label:"Compliant", value: devices?(devices.totalDevices>0?Math.max(0,devices.totalDevices-devices.nonCompliant):0):0, color:"var(--status-good-icon)" },
+    { label:"Compliant", value: devTotal>0?Math.max(0,devTotal-(devices?.nonCompliant??0)):0, color:"var(--status-good-icon)" },
     { label:"Non-Compliant", value: devices?.nonCompliant??0, color:"var(--status-error-icon)" },
     { label:"Not Checked In", value: devices?.notCheckedIn??0, color:"var(--status-warn-icon)" },
   ];
@@ -84,9 +88,9 @@ export function DevicesPage({ devices, alerts, mdeVulnerabilities, onAlertClick 
     <div className="page">
       {selectedMde && <DefenderAlertModal alert={selectedMde} onClose={() => setSelectedMde(null)}/>}
       <div className="kpi-row kpi-row-4">
-        <KpiTile icon={<Monitor size={18}/>} label="COMPLIANCE RATE" value={devices && (devices.totalDevices??0)>0 ? `${devComplPct}%` : "—"}
-          sub={devices ? ((devices.totalDevices??0)>0?`${devices.totalDevices} total devices`:"No devices enrolled") : "Run collection to load"}
-          tone={devices && (devices.totalDevices??0)>0 ? pctTone(devComplPct) : "neutral"} onClick={() => scrollTo(ncRef)}/>
+        <KpiTile icon={<Monitor size={18}/>} label="COMPLIANCE RATE" value={devKnown ? `${devComplPct}%` : "—"}
+          sub={!devices ? "Run collection to load" : devices.totalDevices == null ? "Device total could not be read" : devTotal>0 ? `${devTotal} total devices` : "No devices enrolled"}
+          tone={devKnown ? pctTone(devComplPct) : "neutral"} onClick={() => scrollTo(ncRef)}/>
         <KpiTile icon={<XCircle size={18}/>} label="NON-COMPLIANT" value={devices?.nonCompliant??0}
           sub="Require immediate action" tone={(devices?.nonCompliant??0)===0?"good":(devices?.nonCompliant??0)<=3?"warning":"error"}
           onClick={() => { setNcSearch(""); setNcSev(""); scrollTo(ncRef); }}/>
@@ -99,9 +103,12 @@ export function DevicesPage({ devices, alerts, mdeVulnerabilities, onAlertClick 
       </div>
 
       {/* Compliance Overview — full-width summary at top */}
-      <Card title="Compliance Overview" badge={<Badge label={devices && devices.totalDevices > 0 ? `${devComplPct}%` : "—"} tone={devices && devices.totalDevices > 0 ? pctTone(devComplPct) : "neutral"}/>}>
+      <Card title="Compliance Overview" badge={<Badge label={devKnown ? `${devComplPct}%` : "—"} tone={devKnown ? pctTone(devComplPct) : "neutral"}/>}>
+        <SectionNotes notes={devices?.notes}/>
         <div className="compliance-hero">
-          <CircleGauge pct={devComplPct} size={100} color={devices && (devices.totalDevices??0)>0 ? undefined : "var(--color-muted)"}/>
+          {devKnown || devices?.totalDevices === 0
+            ? <CircleGauge pct={devComplPct} size={100} color={devKnown ? undefined : "var(--color-muted)"}/>
+            : null}
           <div data-inline-style="inline-126244f135">
             <MiniBarChart items={complianceData}/>
           </div>
@@ -109,7 +116,7 @@ export function DevicesPage({ devices, alerts, mdeVulnerabilities, onAlertClick 
         <div className="info-rows" data-inline-style="inline-f2fecb34dc">
           <InfoRow label="Last Sync Window" value="7 days"/>
           <InfoRow label="Policy Engine" value="Microsoft Intune"/>
-          <InfoRow label="Total Managed" value={(devices?.totalDevices??0)>0?devices!.totalDevices:"Unknown"}/>
+          <InfoRow label="Total Managed" value={devTotal>0?devTotal:"Unknown"}/>
         </div>
       </Card>
 
@@ -162,7 +169,7 @@ export function DevicesPage({ devices, alerts, mdeVulnerabilities, onAlertClick 
           </div>
         }>
         {deviceAlerts.filter(a=>a.alertType==="NonCompliantDevice").length===0
-          ?<EmptyState icon={<ShieldCheck size={28}/>} message={devices && (devices.totalDevices??0)===0 ? "No managed devices found. Enrol devices in Intune to see compliance here." : "All devices are compliant"}/>
+          ?<EmptyState icon={<ShieldCheck size={28}/>} message={devices && devices.totalDevices === 0 ? "No managed devices found. Enrol devices in Intune to see compliance here." : "All devices are compliant"}/>
           : nonCompliant.length===0
             ?<div className="td-empty" data-inline-style="inline-d8c94c1628">No devices match the filter.</div>
             :(

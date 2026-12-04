@@ -53,6 +53,16 @@ public sealed class GraphApiClient
     internal Func<TimeSpan, CancellationToken, Task> Delay { get; set; } = Task.Delay;
     internal TimeProvider Time { get; set; } = TimeProvider.System;
 
+    private readonly List<string> _incompleteReads = [];
+
+    /// <summary>
+    /// Paths whose paged read came back incomplete on this instance. The client is
+    /// transient, so for a dashboard section this is "did any of my lists come back
+    /// short", which GraphSection turns into a note on the card. Callers that read a
+    /// GraphCollection themselves still decide for themselves what a short read means.
+    /// </summary>
+    public IReadOnlyList<string> IncompleteReads => _incompleteReads;
+
     /// <summary>A paged read. Complete is false when a later page failed and only the pages before it came back.</summary>
     public sealed record GraphCollection(IReadOnlyList<JsonElement> Items, bool Complete);
 
@@ -132,6 +142,12 @@ public sealed class GraphApiClient
             string.IsNullOrEmpty(o.CertificatePassword) ? null : o.CertificatePassword);
     }
 
+    /// <summary>
+    /// Every page, as a plain list. A short read is still recorded in
+    /// <see cref="IncompleteReads"/>, which GraphSection reports on the card; code that
+    /// is not inside a GraphSection must use <see cref="ReadCollectionAsync"/> and
+    /// decide what an incomplete read means for it.
+    /// </summary>
     public async Task<IReadOnlyList<JsonElement>> GetCollectionAsync(string path, CancellationToken ct)
         => (await ReadCollectionAsync(path, ct)).Items;
 
@@ -191,6 +207,7 @@ public sealed class GraphApiClient
             next = nextForIteration;
         }
 
+        if (!complete) _incompleteReads.Add(path);
         return new GraphCollection(items, complete);
     }
 

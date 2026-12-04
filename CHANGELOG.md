@@ -42,6 +42,17 @@ version lives in exactly two places — the API's `<Version>` and the client's
 - **The audit log export keeps the newest entries.** An export is capped at 100,000 rows; when the
   log was longer, it held the oldest ones and left out recent activity without saying so. It now
   holds the newest 100,000 in chain order, and the page says how many were left out.
+- **Cards say when Microsoft Graph returned only part of their data.** A card built from a list
+  Graph stopped part-way through now carries a note, and a notice at the top of the dashboard
+  names every card affected. Before, a short list was shown as if it were complete.
+- **Identity and Devices no longer hide what they could not read.** Guest accounts, MFA methods,
+  stale accounts and recent admin activity each say when they could not be read and why, and a
+  privileged role whose members could not be read says so instead of showing 0 members.
+- **The Devices total is never made up.** When the managed-device count could not be read, the
+  server reported 120 devices and worked out a compliance rate from that. The total is now
+  "not read" on Devices, Overview and Compliance, and no compliance rate is shown.
+- The Secure Score card reads only the 30 most recent scores instead of paging through the whole
+  score history.
 
 ### Upgrade notes
 - **Installed with the Setup wizard:** run the new Setup. It carries its own runtime, so

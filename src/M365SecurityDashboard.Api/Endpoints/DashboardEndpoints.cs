@@ -63,7 +63,9 @@ public static class DashboardEndpoints
                 new { currentScore = 0.0, maxScore = 100.0, percentage = 0.0, trend = Array.Empty<object>() }, "SecurityEvents.Read.All",
                 async graph =>
             {
-                var items = await graph.GetCollectionAsync("/v1.0/security/secureScores?$top=30", ct);
+                // The 30 most recent daily scores are the first page. Following nextLink
+                // would walk the tenant's whole score history for nothing.
+                var items = await graph.GetSinglePageAsync("/v1.0/security/secureScores?$top=30", ct);
                 if (items.Count == 0)
                     return new { currentScore = 0.0, maxScore = 100.0, percentage = 0.0, trend = Array.Empty<object>() };
 
@@ -145,6 +147,15 @@ public static class DashboardEndpoints
             var staleAccountsList = new List<object>();
 
             object[] recentActivity = [];
+            // Each Graph read below is best-effort, so one refusal does not blank the
+            // card; but a part that could not be read is named here, not shown as zero.
+            var notes = new List<string>();
+            void Unread(string what, Exception ex, string permission)
+            {
+                app.Logger.LogWarning(ex, "Identity card: {What} could not be read", what);
+                notes.Add($"{what} could not be read: " +
+                    (GraphErrorHint.DescribeOrNull(ex.Message, permission) ?? "Microsoft Graph did not answer in time.").TrimEnd('.') + ".");
+            }
             if (await graphCreds.IsConfiguredAsync(ct))
             {
                 var graph = services.GetRequiredService<GraphApiClient>();
@@ -193,7 +204,7 @@ public static class DashboardEndpoints
                         }
                     }
                 }
-                catch { /* permission not granted, or budget elapsed – skip */ }
+                catch (Exception ex) when (!ct.IsCancellationRequested) { Unread("Guest accounts", ex, "Directory.Read.All"); }
 
                 try
                 {
@@ -215,7 +226,7 @@ public static class DashboardEndpoints
                         }
                     }
                 }
-                catch { /* permission not granted, or budget elapsed – skip */ }
+                catch (Exception ex) when (!ct.IsCancellationRequested) { Unread("MFA methods", ex, "Reports.Read.All"); }
 
                 try
                 {
@@ -252,7 +263,7 @@ public static class DashboardEndpoints
                         .Select(x => (object)new { upn = x.upn, displayName = x.name, lastSignIn = x.lastSignIn, daysSince = x.days == 999 ? -1 : x.days })
                         .ToList();
                 }
-                catch { /* permission not granted, or budget elapsed – skip */ }
+                catch (Exception ex) when (!ct.IsCancellationRequested) { Unread("Stale accounts", ex, "AuditLog.Read.All"); }
 
                 try
                 {
@@ -269,7 +280,9 @@ public static class DashboardEndpoints
                         result = Str(a, "result")
                     }).ToArray();
                 }
-                catch { /* permission not granted, or budget elapsed – skip */ }
+                catch (Exception ex) when (!ct.IsCancellationRequested) { Unread("Recent admin activity", ex, "AuditLog.Read.All"); }
+
+                if (graph.IncompleteReads.Count > 0) notes.Add(GraphSection.PartialNote);
             }
 
             int totalMfaMethods = mfaMethods.Values.Sum();
@@ -310,7 +323,8 @@ public static class DashboardEndpoints
                     foreign = foreignSignIns.Count
                 },
                 foreignSignIns,
-                recentAdminActivity = recentActivity
+                recentAdminActivity = recentActivity,
+                notes,
             });
         });
 
@@ -324,17 +338,21 @@ public static class DashboardEndpoints
             var nonCompliant = deviceAlerts.Count(a => a.AlertType == "NonCompliantDevice");
             var notCheckedIn = deviceAlerts.Count(a => a.AlertType == "DeviceNotCheckedIn");
 
-            // Try to get total device count from Graph
-            int totalDevices = 120;
+            // Total managed devices comes from Graph. When it cannot be read the total
+            // and the compliance percentage are null: there is no honest default.
+            int? totalDevices = null;
             var osBuckets = new List<object>();
+            var notes = new List<string>();
             if (await graphCreds.IsConfiguredAsync(ct))
             {
                 try
                 {
                     var graph = services.GetRequiredService<GraphApiClient>();
-                    var all = await graph.GetCollectionAsync(
+                    var read = await graph.ReadCollectionAsync(
                         "/v1.0/deviceManagement/managedDevices?$select=id,operatingSystem,osVersion&$top=500", ct);
-                    totalDevices = all.Count;
+                    var all = read.Items;
+                    if (read.Complete) totalDevices = all.Count;
+                    else notes.Add(GraphSection.PartialNote);
 
                     var buckets = new Dictionary<(string os, string version), int>();
                     foreach (var d in all)
@@ -355,7 +373,12 @@ public static class DashboardEndpoints
                     osBuckets = buckets.Select(kv => (object)new { os = kv.Key.os, version = kv.Key.version, count = kv.Value })
                                        .OrderByDescending(x => ((dynamic)x).count).ToList();
                 }
-                catch { /* skip */ }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    app.Logger.LogWarning(ex, "Devices card: managed devices could not be read");
+                    notes.Add("The total number of managed devices could not be read: " +
+                        (GraphErrorHint.DescribeOrNull(ex.Message, "DeviceManagementManagedDevices.Read.All") ?? "Microsoft Graph did not answer in time.").TrimEnd('.') + ".");
+                }
             }
 
             var nonCompliantDevices = deviceAlerts
@@ -364,10 +387,10 @@ public static class DashboardEndpoints
                 .Select(a => new { a.DeviceName, a.UserPrincipalName, a.Description, a.LastUpdatedAt })
                 .ToList();
 
-            double compliancePct = totalDevices > 0 && totalDevices > nonCompliant
-                ? Math.Round((double)(totalDevices - nonCompliant) / totalDevices * 100, 1) : 0;
+            double? compliancePct = totalDevices is > 0 and var total && total >= nonCompliant
+                ? Math.Round((double)(total - nonCompliant) / total * 100, 1) : null;
 
-            return Results.Ok(new { nonCompliant, notCheckedIn, totalDevices, compliancePct, nonCompliantDevices, osBuckets });
+            return Results.Ok(new { nonCompliant, notCheckedIn, totalDevices, compliancePct, nonCompliantDevices, osBuckets, notes });
         });
 
         // Service health summary from DB
@@ -710,6 +733,7 @@ public static class DashboardEndpoints
                 };
                 var directoryRoles = await graph.GetCollectionAsync("/v1.0/directoryRoles", ct);
                 var roles = new List<object>();
+                var unreadRoles = new List<string>();
                 var totalPrivilegedUsers = 0;
                 foreach (var role in directoryRoles)
                 {
@@ -729,11 +753,23 @@ public static class DashboardEndpoints
                             }).ToList();
                         }
                     }
-                    catch { /* 403 or per-role failure — leave members empty */ }
+                    // One role failing must not hide the others, but its members are
+                    // unknown, not none: say so rather than show the role as empty.
+                    catch (Exception ex) when (!ct.IsCancellationRequested)
+                    {
+                        app.Logger.LogWarning(ex, "Members of directory role {Role} could not be read", roleName);
+                        unreadRoles.Add(roleName);
+                        roles.Add(new { roleId, roleName, memberCount = (int?)null, members, membersUnread = true });
+                        continue;
+                    }
                     totalPrivilegedUsers += members.Count;
-                    roles.Add(new { roleId, roleName, memberCount = members.Count, members });
+                    roles.Add(new { roleId, roleName, memberCount = (int?)members.Count, members, membersUnread = false });
                 }
-                return new { roles, totalPrivilegedUsers };
+                var notes = unreadRoles.Count == 0 ? [] : new[]
+                {
+                    $"Members of {string.Join(", ", unreadRoles)} could not be read, so the total leaves them out. Refresh to try again.",
+                };
+                return new { roles, totalPrivilegedUsers, notes };
             }, ct));
 
         // DLP alerts
