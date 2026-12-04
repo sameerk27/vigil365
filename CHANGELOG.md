@@ -23,6 +23,13 @@ version lives in exactly two places — the API's `<Version>` and the client's
 ### Fixed
 - The source compiles on every .NET SDK feature band. Two calls built with the 8.0.1xx SDK
   (as packaged by Linux distributions) failed with "the call is ambiguous".
+- **Graph reads ride out brief Microsoft outages.** A read that gets 503 or 504 is now retried
+  with a short back-off, as a throttled (429) read already was, and single-page reads retry too.
+  A `Retry-After` given as a date is honoured, and no single wait is longer than two minutes.
+- A page link in a Graph response is only followed if it points back to Graph over HTTPS; any
+  other link ends the read and the section says it is incomplete.
+- Stopping the service during a collection no longer saves the pages read so far as if they
+  were the whole list.
 
 ### Upgrade notes
 - **Installed with the Setup wizard:** run the new Setup. It carries its own runtime, so
