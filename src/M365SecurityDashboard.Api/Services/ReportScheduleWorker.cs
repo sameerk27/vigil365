@@ -146,7 +146,8 @@ public sealed class ReportScheduleWorker(
 
     public static List<string> SplitRecipients(string? raw) =>
         (raw ?? "")
-        .Split([',', ';', '\n', '\r', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        // An explicit char[]: SDK 8.0.1xx finds a collection expression here ambiguous with Split(string?).
+        .Split(new[] { ',', ';', '\n', '\r', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .ToList();
 }
