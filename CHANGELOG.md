@@ -54,6 +54,16 @@ version lives in exactly two places — the API's `<Version>` and the client's
 - The Secure Score card reads only the 30 most recent scores instead of paging through the whole
   score history.
 
+### Security
+- The page's Content Security Policy no longer allows WebSocket connections (`wss:`) to any host.
+  Nothing in Vigil365 uses them; the browser may now connect only to Vigil365 and Microsoft
+  sign-in.
+- **`/health` tells an anonymous caller only `status` and `checkedAt`.** It used to give anyone
+  who could reach the server the database size, the version, the number of failing clients,
+  collection times, and the database driver's own error message, which can name the server and
+  login. Signed-in users still see the detail, and the database error is now logged rather than
+  returned.
+
 ### Upgrade notes
 - **Installed with the Setup wizard:** run the new Setup. It carries its own runtime, so
   nothing else needs installing.
@@ -64,6 +74,11 @@ version lives in exactly two places — the API's `<Version>` and the client's
   image, they belong to root and the new image cannot write to them. Hand them to the `app`
   user once before starting (`docker compose run --rm --user root --entrypoint chown app -R 1654:1654 /keys /app/logs`),
   or the server cannot save new encryption keys.
+- **Monitoring:** probes that act on the `/health` status code (200, or 503 when the database is
+  unreachable) or on its `status` field keep working unchanged, Docker's included. A monitor
+  that read the detail (`checks.database.sizeBytes` and the rest) without signing in now gets
+  only the status; use `/api/siem/health` with a `health:read` API token for collection and
+  notification health.
 - **Database change:** one migration, applied automatically at startup, lets the Secure Score
   and MFA coverage columns of trend snapshots and the baseline hold no value. Existing rows are
   kept as they are; a 0% recorded by an earlier version after a failed read stays in the history.

@@ -168,8 +168,9 @@ retried with exponential backoff (interval × 2ⁿ, capped by `Graph:MaxBackoffM
 storing new credentials, re-activating the client, or one successful run resets it.
 `Graph:TenantParallelism` and `Graph:TenantStaggerSeconds` control how many clients
 collect at once. A **brand name** and accent colour on the client replace "Vigil365"
-on that client's digest emails, CSVs and PDFs. `/health` reports the database size
-and flags `sizeWarning` above `Database:SizeWarningBytes` (default 8 GiB). For DPA
+on that client's digest emails, CSVs and PDFs. `/health`, called by a signed-in user,
+reports the database size and flags `sizeWarning` above `Database:SizeWarningBytes`
+(default 8 GiB); an anonymous caller gets only `status` and `checkedAt`. For DPA
 reviews, see `docs/MSP_DATA_PROCESSING.md`.
 
 **SIEM tokens.** **User Management → API tokens → New token.** The token is shown

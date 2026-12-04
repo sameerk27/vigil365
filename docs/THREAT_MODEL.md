@@ -26,8 +26,11 @@ described in `SECURITY.md`.
 
 1. **Browser ↔ App** — authenticated user session; should always be HTTPS in
    production. Untrusted input crosses here. The browser talks only to Vigil365 and
-   Microsoft sign-in: CSP `connect-src` is `'self'`, the sign-in authority and `wss:`.
+   Microsoft sign-in: CSP `connect-src` is `'self'` and the sign-in authority, nothing else.
    Every Microsoft API is called by the server, never by the browser.
+   The anonymous `/health` probe returns only `status` and `checkedAt` (and 200/503); the
+   database size, version, failing-client count and collection times are shown to signed-in
+   users only, and a database error is logged, never returned.
 2. **App ↔ Microsoft Graph** — outbound, app-only OAuth2; read-only scopes except
    `AttackSimulation.ReadWrite.All` (no read-only variant exists; the app only reads).
    The only POST starts a Purview audit search (optional `AuditLogsQuery.Read.All`),

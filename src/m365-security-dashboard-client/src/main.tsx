@@ -19,7 +19,7 @@ import {
   RiskDetectionsData, IdentityHealthData, AttackSimulationData, AlertPolicy, TriggeredAlert,
   PurviewData
 } from "./services/types";
-import { apiBase, apiFetch, AuthContext, initMsal, acApi, AUTO_REFRESH_SEC, useAuth, registerNavHandler, registerRefreshHandler, setEditionMode, isMspMode, getActiveClientName } from "./services/api";
+import { apiBase, apiFetch, publicFetch, AuthContext, initMsal, acApi, AUTO_REFRESH_SEC, useAuth, registerNavHandler, registerRefreshHandler, setEditionMode, isMspMode, getActiveClientName } from "./services/api";
 import { panelName } from "./services/panelNames";
 import { showToast } from "./services/toast";
 import { ToastContainer } from "./components/ToastContainer";
@@ -797,7 +797,7 @@ function AuthGate() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch(`${apiBase}/api/auth/config`);
+        const res = await publicFetch(`${apiBase}/api/auth/config`);
         if (!res.ok) { setAuthReady(true); return; }
         const cfg: { clientId: string; tenantId: string; redirectUri: string; instance?: string; mode?: string } = await res.json();
         setEditionMode(cfg.mode); // before first render of any page: gates the MSP surface
