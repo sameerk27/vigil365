@@ -39,6 +39,9 @@ version lives in exactly two places — the API's `<Version>` and the client's
   failed read plotted as a collapse to 0% and could raise an alert.
 - MFA coverage on Trends now leaves guests out, as the MFA registration alerts always have, and
   is only calculated from a complete read of the registration report.
+- **The audit log export keeps the newest entries.** An export is capped at 100,000 rows; when the
+  log was longer, it held the oldest ones and left out recent activity without saying so. It now
+  holds the newest 100,000 in chain order, and the page says how many were left out.
 
 ### Upgrade notes
 - **Installed with the Setup wizard:** run the new Setup. It carries its own runtime, so

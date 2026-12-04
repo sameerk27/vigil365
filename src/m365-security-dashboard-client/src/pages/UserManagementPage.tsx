@@ -178,7 +178,15 @@ export function UserManagementPage() {
       a.download = `vigil365-audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
-      showInstallToast("Audit log exported");
+      // The server caps one export and keeps the newest entries; say so rather
+      // than let a partial file pass as the whole log.
+      const total = r.headers.get("X-Vigil-Export-Total");
+      const rows = r.headers.get("X-Vigil-Export-Rows");
+      if (total && rows) {
+        showInstallToast(`Exported the newest ${Number(rows).toLocaleString()} of ${Number(total).toLocaleString()} entries. Older entries are not in this file.`, "info");
+      } else {
+        showInstallToast("Audit log exported");
+      }
     } catch { showInstallToast("Export failed", "error"); }
     finally { setExporting(false); }
   };

@@ -8,7 +8,7 @@ import { vi } from "vitest";
  * request with 404 and are recorded so a test can assert nothing unexpected
  * was called.
  */
-export type MockReply = { status?: number; body?: unknown };
+export type MockReply = { status?: number; body?: unknown; headers?: Record<string, string> };
 export type MockRoute = MockReply | ((req: { url: string; method: string; body: unknown }) => MockReply);
 
 export interface ApiMock {
@@ -38,14 +38,14 @@ export function mockApi(routes: Record<string, MockRoute> = {}): ApiMock {
       return json({ error: "unmocked" }, 404);
     }
     const reply = typeof hit[1] === "function" ? hit[1]({ url, method, body }) : hit[1];
-    return json(reply.body ?? {}, reply.status ?? 200);
+    return json(reply.body ?? {}, reply.status ?? 200, reply.headers);
   }));
 
   return mock;
 }
 
-function json(body: unknown, status: number): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+function json(body: unknown, status: number, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
 }
 
 function safeJson(s: string): unknown {
