@@ -94,6 +94,32 @@ public class GraphCertificateAuthTests
         }
     }
 
+    [Theory]
+    [InlineData(null)]   // exported with no password: the setting is left blank
+    [InlineData("pw")]
+    public void LoadCertificate_PfxFile_KeepsThePrivateKey(string? password)
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        var req = new System.Security.Cryptography.X509Certificates.CertificateRequest(
+            "CN=vigil365-test", rsa,
+            System.Security.Cryptography.HashAlgorithmName.SHA256,
+            System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        var pfxPath = Path.Combine(Path.GetTempPath(), $"vigil365-test-{Guid.NewGuid():N}.pfx");
+        try
+        {
+            File.WriteAllBytes(pfxPath, cert.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx, password));
+            var o = Base(); o.CertificatePath = pfxPath; o.CertificatePassword = password ?? "";
+            using var loaded = GraphApiClient.LoadCertificate(o);
+            Assert.True(loaded.HasPrivateKey);
+            Assert.Equal(cert.Thumbprint, loaded.Thumbprint);
+        }
+        finally
+        {
+            File.Delete(pfxPath);
+        }
+    }
+
     [Fact]
     public void BuildCredential_CertificatePreferredOverSecret()
     {

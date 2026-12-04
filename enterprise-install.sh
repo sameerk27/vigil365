@@ -39,8 +39,8 @@ if [[ $mode == Msp && $db_provider == SqlServer && $sql_connection == *SQLEXPRES
 fi
 public_url="$(ask 'Public HTTPS URL (for example https://vigil365.contoso.com)' "$public_url")"
 [[ $public_url =~ ^https:// ]] || { echo "The public URL must start with https://" >&2; exit 2; }
-command -v dotnet >/dev/null || { echo ".NET 8 SDK is required." >&2; exit 1; }
-command -v npm >/dev/null || { echo "Node.js 20+ is required." >&2; exit 1; }
+command -v dotnet >/dev/null || { echo ".NET 10 SDK is required." >&2; exit 1; }
+command -v npm >/dev/null || { echo "Node.js 22+ is required." >&2; exit 1; }
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 pushd "$repo_root/src/m365-security-dashboard-client" >/dev/null

@@ -49,6 +49,16 @@ public sealed class ForwardedHeadersSetupTests
     }
 
     [Fact]
+    public async Task A_network_written_with_host_bits_set_still_trusts_the_network()
+    {
+        // 1.2 accepted "172.18.0.5/16"; System.Net.IPNetwork alone would refuse it at startup.
+        Assert.Equal(IPAddress.Parse("198.51.100.7"), await ClientAddressAsync("172.18.9.9",
+            new() { ["ForwardedHeaders:KnownNetworks:0"] = "172.18.0.5/16" }));
+        Assert.Equal(IPAddress.Parse("172.19.0.1"), await ClientAddressAsync("172.19.0.1",
+            new() { ["ForwardedHeaders:KnownNetworks:0"] = "172.18.0.5/16" }));
+    }
+
+    [Fact]
     public void A_misspelt_proxy_setting_fails_loudly()
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ForwardedHeaders:KnownNetworks:0"] = "172.18.0.0" }).Build();

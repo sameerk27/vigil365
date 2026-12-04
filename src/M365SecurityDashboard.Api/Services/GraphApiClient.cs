@@ -110,9 +110,9 @@ public sealed class GraphApiClient
 
         if (!File.Exists(o.CertificatePath))
             throw new InvalidOperationException($"Certificate file not found: '{o.CertificatePath}'.");
-        return string.IsNullOrEmpty(o.CertificatePassword)
-            ? new X509Certificate2(o.CertificatePath)
-            : new X509Certificate2(o.CertificatePath, o.CertificatePassword);
+        // Client-credential sign-in needs the private key, so the file is a PKCS#12 (.pfx).
+        return X509CertificateLoader.LoadPkcs12FromFile(o.CertificatePath,
+            string.IsNullOrEmpty(o.CertificatePassword) ? null : o.CertificatePassword);
     }
 
     public async Task<IReadOnlyList<JsonElement>> GetCollectionAsync(string path, CancellationToken ct)

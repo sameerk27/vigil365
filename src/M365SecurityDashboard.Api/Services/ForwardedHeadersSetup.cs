@@ -33,7 +33,20 @@ public static class ForwardedHeadersSetup
             if (parts.Length != 2 || !IPAddress.TryParse(parts[0], out var prefix) || !int.TryParse(parts[1], out var length)
                 || length < 0 || length > (prefix.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? 128 : 32))
                 throw new InvalidOperationException($"{SectionName}:KnownNetworks: '{value}' is not a network in CIDR form (e.g. 172.18.0.0/16).");
-            options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(prefix, length));
+            options.KnownIPNetworks.Add(new System.Net.IPNetwork(MaskHostBits(prefix, length), length));
         }
+    }
+
+    // System.Net.IPNetwork rejects a base address with host bits set ("172.18.0.5/16"), which
+    // the old HttpOverrides.IPNetwork accepted. Masking keeps settings written for 1.2 working.
+    private static IPAddress MaskHostBits(IPAddress address, int prefixLength)
+    {
+        var bytes = address.GetAddressBytes();
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            var bitsInByte = Math.Clamp(prefixLength - i * 8, 0, 8);
+            bytes[i] &= (byte)(0xFF << (8 - bitsInByte));
+        }
+        return new IPAddress(bytes);
     }
 }

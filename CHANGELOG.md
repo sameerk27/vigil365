@@ -10,6 +10,27 @@ version lives in exactly two places — the API's `<Version>` and the client's
 
 ## [Unreleased]
 
+### Changed
+- **Vigil365 now runs on .NET 10.** Microsoft stopped security updates for .NET 8 on
+  10 November 2026; .NET 10 is supported until November 2028. The server's packages move
+  with it (EF Core and Npgsql 10, Microsoft.Identity.Web 4.18, Azure.Identity 1.21), and the
+  Setup wizard's SQL Server driver now matches the one the server uses.
+- Building from source needs the .NET 10 SDK and Node.js 22 or later. `global.json` pins the
+  SDK, and CI uses the same file.
+
+### Fixed
+- The source compiles on every .NET SDK feature band. Two calls built with the 8.0.1xx SDK
+  (as packaged by Linux distributions) failed with "the call is ambiguous".
+
+### Upgrade notes
+- **Installed with the Setup wizard:** run the new Setup. It carries its own runtime, so
+  nothing else needs installing.
+- **Installed with `install.ps1` or `enterprise-install.ps1`/`.sh`:** install the .NET 10 SDK
+  (or the ASP.NET Core 10 runtime) on the server before running the script again. The
+  published app no longer starts on .NET 8.
+- **Docker:** rebuild the image.
+- No database change: the schema is the same as 1.2.0.
+
 ## [1.2.0] — 2026-11-09
 
 > **The MSP edition is a preview in this release.** It is covered by automated tests but has not
