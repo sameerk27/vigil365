@@ -17,6 +17,8 @@ version lives in exactly two places — the API's `<Version>` and the client's
   Setup wizard's SQL Server driver now matches the one the server uses.
 - Building from source needs the .NET 10 SDK and Node.js 22 or later. `global.json` pins the
   SDK, and CI uses the same file.
+- **The Docker image no longer runs as root.** It runs as the base image's unprivileged
+  `app` user, and its dependencies install with `npm ci` from the lock file.
 
 ### Fixed
 - The source compiles on every .NET SDK feature band. Two calls built with the 8.0.1xx SDK
@@ -28,7 +30,10 @@ version lives in exactly two places — the API's `<Version>` and the client's
 - **Installed with `install.ps1` or `enterprise-install.ps1`/`.sh`:** install the .NET 10 SDK
   (or the ASP.NET Core 10 runtime) on the server before running the script again. The
   published app no longer starts on .NET 8.
-- **Docker:** rebuild the image.
+- **Docker:** rebuild the image. If your key ring and log volumes were created by an earlier
+  image, they belong to root and the new image cannot write to them. Hand them to the `app`
+  user once before starting (`docker compose run --rm --user root --entrypoint chown app -R 1654:1654 /keys /app/logs`),
+  or the server cannot save new encryption keys.
 - No database change: the schema is the same as 1.2.0.
 
 ## [1.2.0] — 2026-11-09
