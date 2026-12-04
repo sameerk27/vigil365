@@ -1,6 +1,6 @@
 # Vigil365
 
-Microsoft 365 security alerting dashboard. ASP.NET Core 8 minimal API + React 19/Vite SPA,
+Microsoft 365 security alerting dashboard. ASP.NET Core 10 minimal API + React 19/Vite SPA,
 SQL Server or PostgreSQL, single-tenant or MSP (many client tenants) edition.
 Default branch: `master`. Repo: github.com/sameerk27/vigil365.
 

@@ -3,7 +3,7 @@ import { Key, UserX, Globe, Users, Search, CheckCircle, XCircle, UserCheck, Shie
 import { IdentityData, SecurityAlert, PrivilegedRolesData, PimData, MdiAlertsData, RiskDetectionsData, IdentityHealthData, MdiAlert, RiskDetection, Tone } from "../services/types";
 import { pctTone, fmtDate, sevColor, relTime, fmtFullTime, sevClass } from "../services/utils";
 import { consumeNavSeed, crossNavigate } from "../services/api";
-import { DetailModal, DetailField, KpiTile, Card, Badge, EmptyState, InlineError, InfoRow, ProgressBar, ExportDropdown, CircleGauge, StatBox, SectHdr, rowActivation, DefenderAlertModal, AlertRow, SeverityStatRow } from "../components/SharedComponents";
+import { DetailModal, DetailField, KpiTile, Card, Badge, EmptyState, InlineError, InfoRow, ProgressBar, ExportDropdown, CircleGauge, StatBox, SectHdr, rowActivation, DefenderAlertModal, AlertRow, SeverityStatRow, SectionNotes } from "../components/SharedComponents";
 import { FilterPresets } from "../components/FilterPresets";
 
 export function IdentityPage({ identity, alerts, privilegedRoles, pimData, mdiAlerts, riskDetections, identityHealth, onAlertClick }:
@@ -107,6 +107,7 @@ export function IdentityPage({ identity, alerts, privilegedRoles, pimData, mdiAl
 
   return (
     <div className="page">
+      <SectionNotes notes={identity?.notes}/>
       {selectedMdi && <DefenderAlertModal alert={selectedMdi} onClose={() => setSelectedMdi(null)}/>}
       {selectedDetection && (
         <DetailModal
@@ -380,6 +381,7 @@ export function IdentityPage({ identity, alerts, privilegedRoles, pimData, mdiAl
       {/* Row 4: Privileged Roles + Recent Admin Activity (informational, lower priority) */}
       <div className="two-col">
         <Card title="Privileged Roles" badge={<Badge label={`${privilegedRoles?.totalPrivilegedUsers??0} privileged users`} tone={(privilegedRoles?.totalPrivilegedUsers??0)>0?"warning":"good"}/>}>
+          <SectionNotes notes={privilegedRoles?.notes}/>
           {privilegedRoles?.error
             ?<EmptyState icon={<ShieldAlert size={28}/>} message={`Could not load privileged roles: ${privilegedRoles.error}`}/>
             :(privilegedRoles?.roles.length??0)===0
@@ -393,7 +395,9 @@ export function IdentityPage({ identity, alerts, privilegedRoles, pimData, mdiAl
                         <div className="mini-row">
                           <Lock size={12} color={isGA?"var(--status-error-icon)":"var(--color-faint)"}/>
                           <span className="mr-user">{r.roleName}</span>
-                          <Badge label={`${r.memberCount} member${r.memberCount===1?"":"s"}`} tone={isGA&&r.memberCount>0?"error":r.memberCount>0?"warning":"neutral"}/>
+                          {r.memberCount == null
+                            ? <Badge label="Members not read" tone="neutral"/>
+                            : <Badge label={`${r.memberCount} member${r.memberCount===1?"":"s"}`} tone={isGA&&r.memberCount>0?"error":r.memberCount>0?"warning":"neutral"}/>}
                         </div>
                         {r.members.slice(0,5).map((m,j)=>(
                           <div key={j} className="mini-row" data-inline-style="inline-d3b4d121d3">

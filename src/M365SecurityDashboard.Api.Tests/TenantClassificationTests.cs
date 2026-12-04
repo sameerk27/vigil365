@@ -54,7 +54,7 @@ public sealed class TenantClassificationTests
         using var db = TestAppDbContextFactory.Create();
         foreach (var et in db.Model.GetEntityTypes())
         {
-            var hasFilter = et.GetQueryFilter() is not null;
+            var hasFilter = et.GetDeclaredQueryFilters().Any();
             var shouldHave = TenantClassification.Scoped.Contains(et.ClrType) || TenantClassification.Optional.Contains(et.ClrType);
             Assert.True(hasFilter == shouldHave, $"{et.ClrType.Name}: filter present={hasFilter}, expected={shouldHave}");
         }

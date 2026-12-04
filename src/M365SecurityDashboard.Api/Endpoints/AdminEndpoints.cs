@@ -142,12 +142,18 @@ public static class AdminEndpoints
         }).RequireAuthorization("RequireAdmin");
 
         // Full audit trail as CSV (Admin only). The export itself is audited.
-        app.MapGet("/api/admin/audit-log/export", async (AppDbContext db, AuditLogger audit, CancellationToken ct) =>
+        app.MapGet("/api/admin/audit-log/export", async (AppDbContext db, AuditLogger audit, HttpContext http, CancellationToken ct) =>
         {
-            var entries = await db.CrossTenant<AuditEntry>().AsNoTracking() /* whole chain, every tenant */
-                .OrderBy(a => a.Id)
-                .Take(100_000)
-                .ToListAsync(ct);
+            var (entries, total) = await AuditExport.NewestAsync(
+                db.CrossTenant<AuditEntry>().AsNoTracking() /* whole chain, every tenant */, AuditExport.MaxRows, ct);
+            var truncated = total > entries.Count;
+            if (truncated)
+            {
+                // Not a line in the file: the CSV must stay loadable and verifiable
+                // as it is. The page reads these and tells the admin.
+                http.Response.Headers["X-Vigil-Export-Total"] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                http.Response.Headers["X-Vigil-Export-Rows"] = entries.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
 
             // Shared encoder: RFC-4180 quoting + formula-injection guard. Audit actor
             // names and details are tenant-controlled, so this export is a live vector.
@@ -165,7 +171,8 @@ public static class AdminEndpoints
                     Csv(e.Details), Csv(e.IpAddress), Csv(e.UserAgent), Csv(e.PrevHash), Csv(e.EntryHash),
                     e.TenantId?.ToString("D") ?? "", e.HashVersion));
 
-            await audit.WriteMspAsync("audit.export", "audit_log", null, $"exported {entries.Count} entries as CSV", ct);
+            await audit.WriteMspAsync("audit.export", "audit_log", null,
+                truncated ? $"exported the newest {entries.Count} of {total} entries as CSV" : $"exported {entries.Count} entries as CSV", ct);
             return Results.File(
                 System.Text.Encoding.UTF8.GetBytes(sb.ToString()),
                 "text/csv",

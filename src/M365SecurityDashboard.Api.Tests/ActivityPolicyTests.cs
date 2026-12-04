@@ -197,4 +197,34 @@ public class ActivityPolicyTests
         Assert.Equal(0, fired);
         Assert.Empty(await db.TriggeredAlerts.ToListAsync());
     }
+
+    [Fact]
+    public async Task AnomalyPolicy_IgnoresSnapshotsWithNoReading()
+    {
+        using var db = TestAppDbContextFactory.Create();
+        // Counting the two unread snapshots as 0 would pull the baseline to 3.3 and fire on 20.
+        db.AlertPolicies.Add(AnomalyPolicy("secureScorePct", threshold: 10, multiplier: 3, baselineDays: 30));
+        var now = DateTimeOffset.UtcNow;
+        db.TrendSnapshots.Add(new TrendSnapshot { CapturedAt = now.AddDays(-10), SecureScorePct = null });
+        db.TrendSnapshots.Add(new TrendSnapshot { CapturedAt = now.AddDays(-8), SecureScorePct = null });
+        db.TrendSnapshots.Add(new TrendSnapshot { CapturedAt = now.AddDays(-6), SecureScorePct = 10 });
+        db.TrendSnapshots.Add(new TrendSnapshot { CapturedAt = now.AddMinutes(-5), SecureScorePct = 20 });
+        await db.SaveChangesAsync();
+
+        Assert.Equal(0, await BuildEvaluator(db).EvaluateAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AnomalyPolicy_DoesNotFire_WhenTheLatestReadingIsMissing()
+    {
+        using var db = TestAppDbContextFactory.Create();
+        db.AlertPolicies.Add(AnomalyPolicy("secureScorePct", threshold: 1, multiplier: 1, baselineDays: 30));
+        var now = DateTimeOffset.UtcNow;
+        db.TrendSnapshots.Add(new TrendSnapshot { CapturedAt = now.AddDays(-6), SecureScorePct = 5 });
+        db.TrendSnapshots.Add(new TrendSnapshot { CapturedAt = now.AddMinutes(-5), SecureScorePct = null });
+        await db.SaveChangesAsync();
+
+        Assert.Equal(0, await BuildEvaluator(db).EvaluateAsync(CancellationToken.None));
+        Assert.Empty(await db.TriggeredAlerts.ToListAsync());
+    }
 }

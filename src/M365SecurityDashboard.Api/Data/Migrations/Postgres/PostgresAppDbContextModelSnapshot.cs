@@ -17,7 +17,7 @@ namespace M365SecurityDashboard.Api.Data.Migrations.Postgres
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.11")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1032,7 +1032,7 @@ namespace M365SecurityDashboard.Api.Data.Migrations.Postgres
                     b.Property<int>("HighAlertsCount")
                         .HasColumnType("integer");
 
-                    b.Property<double>("MfaCoveragePct")
+                    b.Property<double?>("MfaCoveragePct")
                         .HasColumnType("double precision");
 
                     b.Property<int>("NonCompliantDevicesCount")
@@ -1041,7 +1041,7 @@ namespace M365SecurityDashboard.Api.Data.Migrations.Postgres
                     b.Property<int>("RiskyUsersCount")
                         .HasColumnType("integer");
 
-                    b.Property<double>("SecureScorePct")
+                    b.Property<double?>("SecureScorePct")
                         .HasColumnType("double precision");
 
                     b.HasKey("TenantId");
@@ -1109,7 +1109,7 @@ namespace M365SecurityDashboard.Api.Data.Migrations.Postgres
                     b.Property<int>("HighAlertsCount")
                         .HasColumnType("integer");
 
-                    b.Property<double>("MfaCoveragePct")
+                    b.Property<double?>("MfaCoveragePct")
                         .HasColumnType("double precision");
 
                     b.Property<int>("NonCompliantDevicesCount")
@@ -1118,7 +1118,7 @@ namespace M365SecurityDashboard.Api.Data.Migrations.Postgres
                     b.Property<int>("RiskyUsersCount")
                         .HasColumnType("integer");
 
-                    b.Property<double>("SecureScorePct")
+                    b.Property<double?>("SecureScorePct")
                         .HasColumnType("double precision");
 
                     b.Property<Guid>("TenantId")

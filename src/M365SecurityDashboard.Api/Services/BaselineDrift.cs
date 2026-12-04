@@ -19,7 +19,7 @@ public sealed record DriftRow(
 public static class BaselineDrift
 {
     private sealed record MetricDef(string Label, string Unit, bool IsPct, bool LowerIsBetter,
-        Func<TenantBaseline, double> FromBaseline, Func<TrendSnapshot, double> FromSnapshot);
+        Func<TenantBaseline, double?> FromBaseline, Func<TrendSnapshot, double?> FromSnapshot);
 
     private static readonly MetricDef[] Metrics =
     [
@@ -32,15 +32,24 @@ public static class BaselineDrift
         new("Compliance issues",     "",    false, true,  b => b.ComplianceIssuesCount,   s => s.ComplianceIssuesCount),
     ];
 
-    private static string Fmt(double v, bool isPct) => isPct ? $"{v:0.0}%" : $"{v:0}";
+    internal const string NotRead = "Not read";
+
+    private static string Fmt(double? v, bool isPct) => v is not { } x ? NotRead : isPct ? $"{x:0.0}%" : $"{x:0}";
 
     public static IReadOnlyList<DriftRow> Compute(TenantBaseline baseline, TrendSnapshot? latest)
     {
         var rows = new List<DriftRow>(Metrics.Length);
         foreach (var m in Metrics)
         {
-            double b = m.FromBaseline(baseline);
-            double c = latest is null ? b : m.FromSnapshot(latest);
+            var bRead = m.FromBaseline(baseline);
+            var cRead = latest is null ? bRead : m.FromSnapshot(latest);
+            // A value that was not read on either side has no drift to show; a
+            // made-up 0 here would read as a regression.
+            if (bRead is not { } b || cRead is not { } c)
+            {
+                rows.Add(new DriftRow(m.Label, Fmt(bRead, m.IsPct), Fmt(cRead, m.IsPct), NotRead, "neutral", 0));
+                continue;
+            }
             double delta = c - b;
 
             string driftText;

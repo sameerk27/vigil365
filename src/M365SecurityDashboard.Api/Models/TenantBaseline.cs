@@ -17,10 +17,10 @@ public sealed class TenantBaseline : ITenantScoped
     public string? CapturedBy { get; set; }
 
     public int RiskyUsersCount { get; set; }
-    public double MfaCoveragePct { get; set; }
+    public double? MfaCoveragePct { get; set; }
     public int NonCompliantDevicesCount { get; set; }
     public int CriticalAlertsCount { get; set; }
     public int HighAlertsCount { get; set; }
-    public double SecureScorePct { get; set; }
+    public double? SecureScorePct { get; set; }
     public int ComplianceIssuesCount { get; set; }
 }

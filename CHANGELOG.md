@@ -10,6 +10,81 @@ version lives in exactly two places — the API's `<Version>` and the client's
 
 ## [Unreleased]
 
+### Changed
+- **Vigil365 now runs on .NET 10.** Microsoft stopped security updates for .NET 8 on
+  10 November 2026; .NET 10 is supported until November 2028. The server's packages move
+  with it (EF Core and Npgsql 10, Microsoft.Identity.Web 4.18, Azure.Identity 1.21), and the
+  Setup wizard's SQL Server driver now matches the one the server uses.
+- Building from source needs the .NET 10 SDK and Node.js 22 or later. `global.json` pins the
+  SDK, and CI uses the same file.
+- **The Docker image no longer runs as root.** It runs as the base image's unprivileged
+  `app` user, and its dependencies install with `npm ci` from the lock file.
+
+### Fixed
+- The source compiles on every .NET SDK feature band. Two calls built with the 8.0.1xx SDK
+  (as packaged by Linux distributions) failed with "the call is ambiguous".
+- **Graph reads ride out brief Microsoft outages.** A read that gets 503 or 504 is now retried
+  with a short back-off, as a throttled (429) read already was, and single-page reads retry too.
+  A `Retry-After` given as a date is honoured, and no single wait is longer than two minutes.
+- A page link in a Graph response is only followed if it points back to Graph over HTTPS; any
+  other link ends the read and the section says it is incomplete.
+- Stopping the service during a collection no longer saves the pages read so far as if they
+  were the whole list.
+- **No more silent gaps in the tenant audit log.** If only part of the directory audit log came
+  back, the part that did was saved and the rest was skipped for good. Now nothing is saved,
+  Collection Health says why, and the next run reads the same window again.
+- **A failed Secure Score or MFA read no longer records 0%.** The trend point is left empty:
+  Trends shows "Not read" and skips it on the chart, the CSV leaves the cell blank, baseline
+  drift and the weekly digest say "Not read", and anomaly policies ignore it. Before, a single
+  failed read plotted as a collapse to 0% and could raise an alert.
+- MFA coverage on Trends now leaves guests out, as the MFA registration alerts always have, and
+  is only calculated from a complete read of the registration report.
+- **The audit log export keeps the newest entries.** An export is capped at 100,000 rows; when the
+  log was longer, it held the oldest ones and left out recent activity without saying so. It now
+  holds the newest 100,000 in chain order, and the page says how many were left out.
+- **Cards say when Microsoft Graph returned only part of their data.** A card built from a list
+  Graph stopped part-way through now carries a note, and a notice at the top of the dashboard
+  names every card affected. Before, a short list was shown as if it were complete.
+- **Identity and Devices no longer hide what they could not read.** Guest accounts, MFA methods,
+  stale accounts and recent admin activity each say when they could not be read and why, and a
+  privileged role whose members could not be read says so instead of showing 0 members.
+- **The Devices total is never made up.** When the managed-device count could not be read, the
+  server reported 120 devices and worked out a compliance rate from that. The total is now
+  "not read" on Devices, Overview and Compliance, and no compliance rate is shown.
+- The Secure Score card reads only the 30 most recent scores instead of paging through the whole
+  score history.
+- **Vigil365 honours "reduce motion".** When the operating system asks for less motion, page
+  fades, slides and pulses end at once; the spinner and loading bar still move.
+
+### Security
+- The page's Content Security Policy no longer allows WebSocket connections (`wss:`) to any host.
+  Nothing in Vigil365 uses them; the browser may now connect only to Vigil365 and Microsoft
+  sign-in.
+- **`/health` tells an anonymous caller only `status` and `checkedAt`.** It used to give anyone
+  who could reach the server the database size, the version, the number of failing clients,
+  collection times, and the database driver's own error message, which can name the server and
+  login. Signed-in users still see the detail, and the database error is now logged rather than
+  returned.
+
+### Upgrade notes
+- **Installed with the Setup wizard:** run the new Setup. It carries its own runtime, so
+  nothing else needs installing.
+- **Installed with `install.ps1` or `enterprise-install.ps1`/`.sh`:** install the .NET 10 SDK
+  (or the ASP.NET Core 10 runtime) on the server before running the script again. The
+  published app no longer starts on .NET 8.
+- **Docker:** rebuild the image. If your key ring and log volumes were created by an earlier
+  image, they belong to root and the new image cannot write to them. Hand them to the `app`
+  user once before starting (`docker compose run --rm --user root --entrypoint chown app -R 1654:1654 /keys /app/logs`),
+  or the server cannot save new encryption keys.
+- **Monitoring:** probes that act on the `/health` status code (200, or 503 when the database is
+  unreachable) or on its `status` field keep working unchanged, Docker's included. A monitor
+  that read the detail (`checks.database.sizeBytes` and the rest) without signing in now gets
+  only the status; use `/api/siem/health` with a `health:read` API token for collection and
+  notification health.
+- **Database change:** one migration, applied automatically at startup, lets the Secure Score
+  and MFA coverage columns of trend snapshots and the baseline hold no value. Existing rows are
+  kept as they are; a 0% recorded by an earlier version after a failed read stays in the history.
+
 ## [1.2.0] — 2026-11-09
 
 > **The MSP edition is a preview in this release.** It is covered by automated tests but has not

@@ -194,7 +194,7 @@ namespace M365SecurityDashboard.GuiInstaller
             {
                 // Public half only. The Root store exists to answer "do I trust
                 // this identity"; the private key has no business being there.
-                using var publicOnly = new X509Certificate2(cert.Export(X509ContentType.Cert));
+                using var publicOnly = X509CertificateLoader.LoadCertificate(cert.Export(X509ContentType.Cert));
                 using var root = new X509Store(StoreName.Root, StoreLocation.LocalMachine);
                 root.Open(OpenFlags.ReadWrite);
                 root.Add(publicOnly);
@@ -225,7 +225,7 @@ namespace M365SecurityDashboard.GuiInstaller
 
             // Fail here rather than after the service is registered and refuses
             // to start with nothing but an event-log entry to show for it.
-            using var probe = new X509Certificate2(pfxPath, password);
+            using var probe = X509CertificateLoader.LoadPkcs12FromFile(pfxPath, password);
             if (!probe.HasPrivateKey)
                 throw new InvalidOperationException("That .pfx has no private key, so it cannot be used to serve HTTPS.");
 

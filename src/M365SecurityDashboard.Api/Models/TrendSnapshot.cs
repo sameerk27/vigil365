@@ -17,7 +17,8 @@ public sealed class TrendSnapshot : ITenantScoped
 
     public int RiskyUsersCount { get; set; }
     
-    public double MfaCoveragePct { get; set; }
+    /// <summary>Null when the registration report could not be read in full: a gap, not 0%.</summary>
+    public double? MfaCoveragePct { get; set; }
     
     public int NonCompliantDevicesCount { get; set; }
     
@@ -25,7 +26,8 @@ public sealed class TrendSnapshot : ITenantScoped
     
     public int HighAlertsCount { get; set; }
     
-    public double SecureScorePct { get; set; }
+    /// <summary>Null when Secure Score could not be read: a gap, not 0%.</summary>
+    public double? SecureScorePct { get; set; }
 
     public int ComplianceIssuesCount { get; set; }
 }

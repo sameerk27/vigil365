@@ -315,7 +315,8 @@ public static class PurviewAuditNormalizer
             }
             catch (JsonException) { /* not JSON after all: split it */ }
         }
-        return text.Split([',', ';', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        // An explicit char[]: SDK 8.0.1xx finds a collection expression here ambiguous with Split(string?).
+        return text.Split(new[] { ',', ';', '|' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 

@@ -9,11 +9,12 @@ type TrendSnapshot = {
   id: string;
   capturedAt: string;
   riskyUsersCount: number;
-  mfaCoveragePct: number;
+  // Null when that collection could not read it in full: shown as a gap, never as 0.
+  mfaCoveragePct: number | null;
   nonCompliantDevicesCount: number;
   criticalAlertsCount: number;
   highAlertsCount: number;
-  secureScorePct: number;
+  secureScorePct: number | null;
   complianceIssuesCount: number;
 };
 
@@ -27,6 +28,14 @@ const METRICS = [
   { key: "highAlertsCount" as const, label: "High Alerts", unit: "", color: "#ea580c", icon: AlertTriangle, lowerIsBetter: true, isPct: false, description: "Active unresolved security alerts with High severity across all integrated Microsoft 365 security services." },
   { key: "complianceIssuesCount" as const, label: "Compliance Issues", unit: "", color: "#8b5cf6", icon: FileText, lowerIsBetter: true, isPct: false, description: "DLP policy violations, Insider Risk alerts, and Microsoft Purview compliance findings requiring attention." },
 ] as const;
+
+const NOT_READ = "Not read";
+
+/** A metric value for display; a reading that failed is said to be missing, not shown as 0. */
+function fmtMetric(v: number | null | undefined, isPct: boolean): string {
+  if (v === null || v === undefined) return NOT_READ;
+  return isPct ? v.toFixed(1) : String(v);
+}
 
 export function TrendsPage() {
   const [snapshots, setSnapshots] = useState<TrendSnapshot[]>([]);
@@ -66,14 +75,15 @@ export function TrendsPage() {
   const oldest = filteredSnapshots[0];
   const previous = filteredSnapshots.length > 1 ? filteredSnapshots[filteredSnapshots.length - 2] : null;
 
-  const getDelta = (cur: number, prev: number | undefined) => {
-    if (prev === undefined || prev === cur) return { diff: 0, pctChange: 0 };
+  const getDelta = (cur: number | null | undefined, prev: number | null | undefined) => {
+    if (cur == null || prev == null || prev === cur) return { diff: 0, pctChange: 0 };
     const diff = cur - prev;
     const pctChange = prev !== 0 ? (diff / prev) * 100 : diff > 0 ? 100 : -100;
     return { diff, pctChange };
   };
 
-  const getPeriodDelta = (cur: number, old: number) => {
+  const getPeriodDelta = (cur: number | null | undefined, old: number | null | undefined) => {
+    if (cur == null || old == null) return { diff: 0, pctChange: 0 };
     const diff = cur - old;
     const pctChange = old !== 0 ? (diff / old) * 100 : diff > 0 ? 100 : diff < 0 ? -100 : 0;
     return { diff, pctChange };
@@ -85,9 +95,12 @@ export function TrendsPage() {
     const result: { type: "good" | "warning" | "critical" | "info"; text: string }[] = [];
 
     // Secure Score
-    const ssDelta = getPeriodDelta(latest.secureScorePct, oldest.secureScorePct);
-    if (ssDelta.diff > 0) result.push({ type: "good", text: `Secure Score improved by ${ssDelta.diff.toFixed(1)} points over the selected period (${oldest.secureScorePct.toFixed(1)}% → ${latest.secureScorePct.toFixed(1)}%).` });
-    else if (ssDelta.diff < 0) result.push({ type: "critical", text: `Secure Score declined by ${Math.abs(ssDelta.diff).toFixed(1)} points over the selected period (${oldest.secureScorePct.toFixed(1)}% → ${latest.secureScorePct.toFixed(1)}%). Review recent security configuration changes.` });
+    const ssNow = latest.secureScorePct, ssThen = oldest.secureScorePct;
+    if (ssNow != null && ssThen != null) {
+      const ssDelta = getPeriodDelta(ssNow, ssThen);
+      if (ssDelta.diff > 0) result.push({ type: "good", text: `Secure Score improved by ${ssDelta.diff.toFixed(1)} points over the selected period (${ssThen.toFixed(1)}% → ${ssNow.toFixed(1)}%).` });
+      else if (ssDelta.diff < 0) result.push({ type: "critical", text: `Secure Score declined by ${Math.abs(ssDelta.diff).toFixed(1)} points over the selected period (${ssThen.toFixed(1)}% → ${ssNow.toFixed(1)}%). Review recent security configuration changes.` });
+    }
 
     // Risky Users
     const ruDelta = getPeriodDelta(latest.riskyUsersCount, oldest.riskyUsersCount);
@@ -95,8 +108,10 @@ export function TrendsPage() {
     else if (latest.riskyUsersCount === 0) result.push({ type: "good", text: "No risky users detected — Identity Protection posture is clean." });
 
     // MFA
-    if (latest.mfaCoveragePct < 95) result.push({ type: "warning", text: `MFA coverage is at ${latest.mfaCoveragePct.toFixed(1)}%, below the recommended 95% threshold. ${(100 - latest.mfaCoveragePct).toFixed(1)}% of users remain unprotected.` });
-    else if (latest.mfaCoveragePct >= 99) result.push({ type: "good", text: `MFA coverage is at ${latest.mfaCoveragePct.toFixed(1)}% — excellent coverage across the organization.` });
+    const mfa = latest.mfaCoveragePct;
+    if (mfa == null) result.push({ type: "info", text: "MFA coverage could not be read at the last collection. Check Collection Health for the reason." });
+    else if (mfa < 95) result.push({ type: "warning", text: `MFA coverage is at ${mfa.toFixed(1)}%, below the recommended 95% threshold. ${(100 - mfa).toFixed(1)}% of users remain unprotected.` });
+    else if (mfa >= 99) result.push({ type: "good", text: `MFA coverage is at ${mfa.toFixed(1)}% — excellent coverage across the organisation.` });
 
     // Device compliance
     if (latest.nonCompliantDevicesCount > 5) result.push({ type: "warning", text: `${latest.nonCompliantDevicesCount} devices are non-compliant. Review Intune compliance policies and enforce remediation.` });
@@ -118,7 +133,7 @@ export function TrendsPage() {
     if (!filteredSnapshots.length) return;
     const headers = ["Date", ...METRICS.map(m => m.label)].join(",");
     const rows = filteredSnapshots.map(s =>
-      [s.capturedAt.substring(0, 10), ...METRICS.map(m => s[m.key])].join(",")
+      [s.capturedAt.substring(0, 10), ...METRICS.map(m => s[m.key] ?? "")].join(",")
     );
     const csv = [headers, ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -131,10 +146,10 @@ export function TrendsPage() {
     window.URL.revokeObjectURL(url);
   };
 
-  const toChartData = (key: keyof TrendSnapshot) => filteredSnapshots.map(s => ({
-    date: s.capturedAt.substring(0, 10),
-    value: s[key] as number
-  }));
+  // Snapshots whose reading failed are left out of the line rather than drawn at 0.
+  const toChartData = (key: keyof TrendSnapshot) => filteredSnapshots
+    .filter(s => s[key] !== null)
+    .map(s => ({ date: s.capturedAt.substring(0, 10), value: s[key] as number }));
 
   // ─── Loading state ────────────────────────────────────────────────────────────
   if (loading) {
@@ -164,9 +179,9 @@ export function TrendsPage() {
 
   // ─── Helper components ────────────────────────────────────────────────────────
   const KpiCard = ({ metric }: { metric: typeof METRICS[number] }) => {
-    const cur = latest?.[metric.key] as number;
-    const prev = previous?.[metric.key] as number | undefined;
-    const periodOld = oldest?.[metric.key] as number;
+    const cur = latest?.[metric.key] as number | null | undefined;
+    const prev = previous?.[metric.key] as number | null | undefined;
+    const periodOld = oldest?.[metric.key] as number | null | undefined;
     const { diff } = getDelta(cur, prev);
     const periodDelta = getPeriodDelta(cur, periodOld);
     const improving = metric.lowerIsBetter ? diff <= 0 : diff >= 0;
@@ -183,7 +198,7 @@ export function TrendsPage() {
           <span data-inline-style="inline-7b438bee7b">{metric.label}</span>
         </div>
         <div data-inline-style="inline-228481f666">
-          {metric.isPct ? cur.toFixed(1) : cur}{metric.unit && <span data-inline-style="inline-a02a17fba3">{metric.unit}</span>}
+          {fmtMetric(cur, metric.isPct)}{cur != null && metric.unit && <span data-inline-style="inline-a02a17fba3">{metric.unit}</span>}
         </div>
         <div data-inline-style="inline-a93a24d0aa">
           <ArrowIcon size={14} color={dirColor} />
@@ -283,10 +298,10 @@ export function TrendsPage() {
         <div data-inline-style="inline-6f5dc4ccd9">
           <div data-inline-style="inline-b27220fc04">
             <div data-inline-style="inline-0a5009a32d">
-              <span data-inline-style="inline-485ddc26bf">{latest?.secureScorePct.toFixed(1)}</span>
-              <span data-inline-style="inline-cb698dfdf8">%</span>
+              <span data-inline-style="inline-485ddc26bf">{fmtMetric(latest?.secureScorePct, true)}</span>
+              {latest?.secureScorePct != null && <span data-inline-style="inline-cb698dfdf8">%</span>}
             </div>
-            <CircleGauge pct={latest?.secureScorePct ?? 0} size={52} />
+            {latest?.secureScorePct != null && <CircleGauge pct={latest.secureScorePct} size={52} />}
             <div data-inline-style="inline-13d9343556">
               {METRICS[0].description}
             </div>
@@ -311,9 +326,9 @@ export function TrendsPage() {
               </div>
               <div data-inline-style="inline-360f4d7d08">
                 <span data-inline-style="inline-3c624a053a">
-                  {m.isPct ? (latest?.[m.key] as number).toFixed(1) : latest?.[m.key]}
+                  {fmtMetric(latest?.[m.key] as number | null | undefined, m.isPct)}
                 </span>
-                {m.unit && <span data-inline-style="inline-af7da65b76">{m.unit}</span>}
+                {m.unit && latest?.[m.key] != null && <span data-inline-style="inline-af7da65b76">{m.unit}</span>}
               </div>
             </div>
             <p data-inline-style="inline-63b7e5b6b6">{m.description}</p>
@@ -354,14 +369,14 @@ export function TrendsPage() {
                 <tr key={s.id} style={{ background: i % 2 === 0 ? "transparent" : "var(--color-raised)" }}>
                   <td style={tdStyle}>{fmtDate(s.capturedAt)}</td>
                   {METRICS.map(m => {
-                    const val = s[m.key] as number;
+                    const val = s[m.key] as number | null;
                     const prevRow = i < reversedSnapshots.length - 1 ? reversedSnapshots[i + 1] : null;
-                    const prevVal = prevRow ? prevRow[m.key] as number : null;
-                    const diff = prevVal !== null ? val - prevVal : 0;
+                    const prevVal = prevRow ? prevRow[m.key] as number | null : null;
+                    const diff = val !== null && prevVal !== null ? val - prevVal : 0;
                     const improving = diff === 0 ? null : m.lowerIsBetter ? diff < 0 : diff > 0;
                     return (
                       <td key={m.key} style={tdStyle}>
-                        <span style={{ fontWeight: 600 }}>{m.isPct ? val.toFixed(1) : val}{m.unit}</span>
+                        <span style={{ fontWeight: 600 }}>{fmtMetric(val, m.isPct)}{val !== null && m.unit}</span>
                         {diff !== 0 && (
                           <span style={{ marginLeft: 6, fontSize: 10, color: improving ? "var(--pill-good-fg)" : "var(--pill-err-fg)", fontWeight: 600 }}>
                             {diff > 0 ? "▲" : "▼"}{m.isPct ? Math.abs(diff).toFixed(1) : Math.abs(diff)}
@@ -393,7 +408,7 @@ export function TrendsPage() {
                 <td style={{ ...tdStyle, fontSize: 10, padding: "3px 6px" }}>{fmtDate(s.capturedAt)}</td>
                 {METRICS.map(m => (
                   <td key={m.key} style={{ ...tdStyle, fontSize: 10, padding: "3px 6px" }}>
-                    {m.isPct ? (s[m.key] as number).toFixed(1) : s[m.key]}{m.unit}
+                    {fmtMetric(s[m.key] as number | null, m.isPct)}{s[m.key] !== null && m.unit}
                   </td>
                 ))}
               </tr>
