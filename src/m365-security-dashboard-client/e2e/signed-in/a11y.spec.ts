@@ -9,6 +9,12 @@ import { signIn, tenantA, tenantB, rosterRow, rollupRow, postureSample, copilotS
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 
 async function axeViolations(page: Page, include?: string): Promise<string> {
+  // A page can mount again once its data arrives, starting a new fade after the
+  // animations below were collected, so axe sampled a half-faded blend (the
+  // Overview check failed this way). Two frames let that mount and its fade begin
+  // first. Reduced motion is on as well, so the app's fades end at once (styles.css).
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
   // Pages and dialogs fade in (.18-.2s). Axe samples colours at the moment it runs,
   // so mid-fade it reports contrast for a half-transparent blend that never exists
   // on screen (it failed only on CI's slower runner). Measure the settled state.

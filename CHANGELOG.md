@@ -53,6 +53,8 @@ version lives in exactly two places — the API's `<Version>` and the client's
   "not read" on Devices, Overview and Compliance, and no compliance rate is shown.
 - The Secure Score card reads only the 30 most recent scores instead of paging through the whole
   score history.
+- **Vigil365 honours "reduce motion".** When the operating system asks for less motion, page
+  fades, slides and pulses end at once; the spinner and loading bar still move.
 
 ### Security
 - The page's Content Security Policy no longer allows WebSocket connections (`wss:`) to any host.
