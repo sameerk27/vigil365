@@ -33,6 +33,12 @@ version lives in exactly two places — the API's `<Version>` and the client's
 - **No more silent gaps in the tenant audit log.** If only part of the directory audit log came
   back, the part that did was saved and the rest was skipped for good. Now nothing is saved,
   Collection Health says why, and the next run reads the same window again.
+- **A failed Secure Score or MFA read no longer records 0%.** The trend point is left empty:
+  Trends shows "Not read" and skips it on the chart, the CSV leaves the cell blank, baseline
+  drift and the weekly digest say "Not read", and anomaly policies ignore it. Before, a single
+  failed read plotted as a collapse to 0% and could raise an alert.
+- MFA coverage on Trends now leaves guests out, as the MFA registration alerts always have, and
+  is only calculated from a complete read of the registration report.
 
 ### Upgrade notes
 - **Installed with the Setup wizard:** run the new Setup. It carries its own runtime, so
@@ -44,7 +50,9 @@ version lives in exactly two places — the API's `<Version>` and the client's
   image, they belong to root and the new image cannot write to them. Hand them to the `app`
   user once before starting (`docker compose run --rm --user root --entrypoint chown app -R 1654:1654 /keys /app/logs`),
   or the server cannot save new encryption keys.
-- No database change: the schema is the same as 1.2.0.
+- **Database change:** one migration, applied automatically at startup, lets the Secure Score
+  and MFA coverage columns of trend snapshots and the baseline hold no value. Existing rows are
+  kept as they are; a 0% recorded by an earlier version after a failed read stays in the history.
 
 ## [1.2.0] — 2026-11-09
 

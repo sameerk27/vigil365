@@ -203,6 +203,47 @@ public sealed class GraphCollectorTests
     }
 
     [Fact]
+    public async Task MFA_coverage_in_the_trend_leaves_guests_out()
+    {
+        using var db = TestAppDbContextFactory.Create();
+        var graph = new ScriptedGraph(new()
+        {
+            ["userRegistrationDetails"] = () => Json("""
+                {"value":[
+                  {"id":"m1","userType":"member","isMfaRegistered":true},
+                  {"id":"m2","userType":"member","isMfaRegistered":false},
+                  {"id":"g1","userType":"guest","isMfaRegistered":false},
+                  {"id":"g2","userType":"guest","isMfaRegistered":false}]}
+                """),
+            ["secureScores"] = () => Json("""{"value":[{"currentScore":30,"maxScore":60}]}"""),
+        });
+
+        await Collector(db, graph).CollectAsync(CancellationToken.None);
+
+        var snap = await db.TrendSnapshots.SingleAsync();
+        Assert.Equal(50.0, snap.MfaCoveragePct);
+        Assert.Equal(50.0, snap.SecureScorePct);
+    }
+
+    [Fact]
+    public async Task A_trend_value_that_could_not_be_read_is_empty_not_zero()
+    {
+        using var db = TestAppDbContextFactory.Create();
+        var graph = new ScriptedGraph(new()
+        {
+            ["/mfa-page-2"] = () => Status(HttpStatusCode.ServiceUnavailable),
+            ["userRegistrationDetails"] = () => Json("""{"value":[{"id":"m1","userType":"member","isMfaRegistered":true}],"@odata.nextLink":"https://graph.test/mfa-page-2"}"""),
+            ["secureScores"] = () => Status(HttpStatusCode.Forbidden),
+        });
+
+        await Collector(db, graph).CollectAsync(CancellationToken.None);
+
+        var snap = await db.TrendSnapshots.SingleAsync();
+        Assert.Null(snap.MfaCoveragePct);   // half a list is not the tenant's coverage
+        Assert.Null(snap.SecureScorePct);
+    }
+
+    [Fact]
     public async Task An_empty_MFA_report_removes_nobody()
     {
         using var db = TestAppDbContextFactory.Create();

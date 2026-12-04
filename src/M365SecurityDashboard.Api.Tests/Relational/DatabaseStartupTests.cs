@@ -60,4 +60,17 @@ public sealed class DatabaseStartupTests(RelationalEngines engines)
 
         Assert.Equal(applied, await db.Database.GetAppliedMigrationsAsync());
     }
+
+    [SkippableTheory, MemberData(nameof(RelationalEngines.All), MemberType = typeof(RelationalEngines))]
+    public async Task A_trend_percentage_that_was_not_read_is_stored_as_empty(DatabaseProvider provider)
+    {
+        await using var db = await engines.CreateMigratedDatabaseAsync(provider);
+        db.TrendSnapshots.Add(new TrendSnapshot { SecureScorePct = null, MfaCoveragePct = 87.5 });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var stored = await db.TrendSnapshots.SingleAsync();
+        Assert.Null(stored.SecureScorePct);
+        Assert.Equal(87.5, stored.MfaCoveragePct);
+    }
 }

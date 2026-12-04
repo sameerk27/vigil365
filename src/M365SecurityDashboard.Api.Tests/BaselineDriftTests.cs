@@ -16,7 +16,7 @@ public class BaselineDriftTests
         CriticalAlertsCount = 0, HighAlertsCount = 2, ComplianceIssuesCount = 3,
     };
 
-    private static TrendSnapshot Snap(double secure = 40.3, double mfa = 71.0, int risky = 1,
+    private static TrendSnapshot Snap(double? secure = 40.3, double? mfa = 71.0, int risky = 1,
         int nonCompliant = 0, int crit = 0, int high = 2, int compliance = 3) => new()
     {
         SecureScorePct = secure, MfaCoveragePct = mfa, RiskyUsersCount = risky,
@@ -77,5 +77,26 @@ public class BaselineDriftTests
         Assert.Equal(38.2, target.SecureScorePct);
         Assert.Equal(67.7, target.MfaCoveragePct);
         Assert.Equal(3, target.RiskyUsersCount);
+    }
+
+    [Fact]
+    public void A_value_that_was_not_read_shows_no_drift_rather_than_a_drop_to_zero()
+    {
+        var rows = BaselineDrift.Compute(Base(), Snap(secure: null));
+        var secure = Row(rows, "Secure Score");
+        Assert.Equal("Not read", secure.Current);
+        Assert.Equal("Not read", secure.Drift);
+        Assert.Equal("neutral", secure.Tone);
+        Assert.Equal("40.3%", secure.Baseline);
+        Assert.Equal("0", Row(rows, "MFA coverage").Drift); // the other metrics are unaffected
+    }
+
+    [Fact]
+    public void A_baseline_captured_without_a_reading_shows_no_drift()
+    {
+        var b = Base(); b.MfaCoveragePct = null;
+        var mfa = Row(BaselineDrift.Compute(b, Snap()), "MFA coverage");
+        Assert.Equal("Not read", mfa.Baseline);
+        Assert.Equal("neutral", mfa.Tone);
     }
 }

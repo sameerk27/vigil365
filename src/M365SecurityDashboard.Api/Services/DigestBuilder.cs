@@ -87,8 +87,8 @@ public sealed class DigestBuilder(AppDbContext db)
     private static List<Metric> BuildMetrics(TrendSnapshot? latest, TrendSnapshot? prior)
     {
         if (latest == null) return [];
-        double? D(Func<TrendSnapshot, double> sel) => prior == null ? null : sel(latest) - sel(prior);
-        static string Pct(double v) => v.ToString("0.#", CultureInfo.InvariantCulture) + "%";
+        double? D(Func<TrendSnapshot, double?> sel) => prior == null ? null : sel(latest) - sel(prior);
+        static string Pct(double? v) => v is { } x ? x.ToString("0.#", CultureInfo.InvariantCulture) + "%" : "Not read";
 
         return
         [
