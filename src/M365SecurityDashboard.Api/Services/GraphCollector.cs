@@ -174,6 +174,9 @@ public sealed class GraphCollector(
     /// on the newest stored event (with a 10-minute overlap for late arrivals);
     /// first run looks back 24h. Records are deduped on (Source, ExternalId).
     /// </summary>
+    internal const string PartialAuditReadMessage =
+        "Only part of the audit log came back from Microsoft Graph, so none of it was saved. The next collection will read it again.";
+
     private async Task CollectAuditEventsAsync(CancellationToken ct)
     {
         var newest = await db.AuditEvents
@@ -182,8 +185,14 @@ public sealed class GraphCollector(
         var since = (newest?.AddMinutes(-10) ?? DateTimeOffset.UtcNow.AddHours(-24))
             .UtcDateTime.ToString("O");
 
-        var rows = await graph.GetCollectionAsync(
+        var read = await graph.ReadCollectionAsync(
             WithFilter("/v1.0/auditLogs/directoryAudits?$top=200", $"activityDateTime ge {since}"), ct);
+        // The watermark is the newest stored event, so storing a short read would
+        // move it past the pages that never came back and they would never be
+        // collected. Store nothing; the next run reads the same window again.
+        if (!read.Complete)
+            throw new InvalidOperationException(PartialAuditReadMessage);
+        var rows = read.Items;
         if (rows.Count == 0) return;
 
         var incomingIds = rows.Select(r => Text(r, "id")).Where(id => id != null).Cast<string>().ToList();

@@ -30,6 +30,9 @@ version lives in exactly two places — the API's `<Version>` and the client's
   other link ends the read and the section says it is incomplete.
 - Stopping the service during a collection no longer saves the pages read so far as if they
   were the whole list.
+- **No more silent gaps in the tenant audit log.** If only part of the directory audit log came
+  back, the part that did was saved and the rest was skipped for good. Now nothing is saved,
+  Collection Health says why, and the next run reads the same window again.
 
 ### Upgrade notes
 - **Installed with the Setup wizard:** run the new Setup. It carries its own runtime, so

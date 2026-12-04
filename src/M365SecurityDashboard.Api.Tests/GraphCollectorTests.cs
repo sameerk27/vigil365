@@ -146,6 +146,30 @@ public sealed class GraphCollectorTests
         Assert.False(await IsResolvedAsync(db, "dev-2"));
     }
 
+    [Fact]
+    public async Task A_partial_audit_log_read_saves_nothing_and_says_so_then_the_next_run_saves_it_all()
+    {
+        using var db = TestAppDbContextFactory.Create();
+        var secondPageFails = true;
+        const string page1 = """{"value":[{"id":"a-new","activityDisplayName":"Add member to role","activityDateTime":"2026-12-04T10:00:00Z"}],"@odata.nextLink":"https://graph.test/audit-page-2"}""";
+        const string page2 = """{"value":[{"id":"a-old","activityDisplayName":"Update user","activityDateTime":"2026-12-04T09:00:00Z"}]}""";
+        var graph = new ScriptedGraph(new()
+        {
+            ["/audit-page-2"] = () => secondPageFails ? Status(HttpStatusCode.ServiceUnavailable) : Json(page2),
+            ["/auditLogs/directoryAudits"] = () => Json(page1),
+        });
+
+        var first = await Collector(db, graph).CollectAsync(CancellationToken.None);
+
+        Assert.Empty(db.AuditEvents);
+        Assert.Contains(GraphCollector.PartialAuditReadMessage, first.SourceFailureDetails);
+
+        secondPageFails = false;
+        await Collector(db, graph).CollectAsync(CancellationToken.None);
+
+        Assert.Equal(["a-new", "a-old"], db.AuditEvents.Select(e => e.ExternalId).OrderBy(x => x).ToArray());
+    }
+
     private static void SeedMfaRow(AppDbContext db, string id, bool registered)
     {
         db.SecurityAlerts.Add(new SecurityAlert
