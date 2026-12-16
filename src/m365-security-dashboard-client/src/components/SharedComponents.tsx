@@ -473,6 +473,20 @@ export function DashboardSkeleton() {
   );
 }
 
+/**
+ * What the server could not read for this card: a list Graph only partly
+ * returned, or a part it refused. Shown above the card's content so a short or
+ * missing number is never read as the whole picture.
+ */
+export function SectionNotes({ notes }: { notes?: string[] | null }) {
+  if (!notes || notes.length === 0) return null;
+  return (
+    <div className="section-notes" role="note">
+      {notes.map(n => <p key={n}>{n}</p>)}
+    </div>
+  );
+}
+
 export function InlineError({ title, perm, message, onRetry }: { title: string; perm?: string; message?: string; onRetry?: () => void }) {
   // A permission problem is not fixed by retrying — it needs an admin to grant
   // consent — so only transient errors get the Retry affordance.

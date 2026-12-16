@@ -44,6 +44,9 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
 
   const devNonCompliant = devices?.nonCompliant??0;
   const devEffectiveTotal = Math.max(devices?.totalDevices??0, devNonCompliant);
+  // The API sends a null total when Graph could not count the managed devices. Nothing
+  // below may then present a compliance rate or "no devices": the total is unknown.
+  const devTotalUnknown = !!devices && devices.totalDevices == null;
   // Use the API's compliancePct — the same number the Devices page shows. This
   // used to recompute it locally from nonCompliant/totalDevices, so Overview and
   // Devices could state different compliance rates for the same tenant. The
@@ -120,7 +123,7 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
           onClick={() => crossNavigate({ page: "identity", search: "mfa" })}/>
         <KpiTile icon={<Monitor size={18}/>} label="DEVICE COMPLIANCE" help="Devices failing one or more Intune compliance policies (encryption, OS version, PIN…). Click to open Devices."
           value={devices ? (devNonCompliant===0 && devEffectiveTotal===0 ? "—" : devNonCompliant===0 ? "All OK" : `${devNonCompliant} issues`) : "—"}
-          sub={devices ? (devEffectiveTotal>0 ? `${Math.max(0,devEffectiveTotal-devNonCompliant)}/${devEffectiveTotal} compliant` : `${devNonCompliant} non-compliant`) : unloadedSub}
+          sub={devices ? (devTotalUnknown ? `${devNonCompliant} non-compliant · device total not read` : devEffectiveTotal>0 ? `${Math.max(0,devEffectiveTotal-devNonCompliant)}/${devEffectiveTotal} compliant` : `${devNonCompliant} non-compliant`) : unloadedSub}
           tone={devNonCompliant===0?"good":devNonCompliant<=3?"warning":"error"}
           onClick={() => crossNavigate({ page: "devices" })}/>
         <KpiTile icon={<Activity size={18}/>} label="POSTURE RISK" help="Share of open security alerts that are high or critical severity — a quick read on how serious the current queue is. Click for Trends."
@@ -278,11 +281,11 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
           )}
         </Card>
         <Card title="Device Compliance"
-          badge={devNonCompliant>0?<Badge label={`${devNonCompliant} non-compliant`} tone={devNonCompliant>3?"error":"warning"}/>:devices&&devEffectiveTotal===0?<Badge label="No devices" tone="neutral"/>:<Badge label="All compliant" tone="good"/>}>
+          badge={devNonCompliant>0?<Badge label={`${devNonCompliant} non-compliant`} tone={devNonCompliant>3?"error":"warning"}/>:devTotalUnknown?<Badge label="Device total not read" tone="neutral"/>:devices&&devEffectiveTotal===0?<Badge label="No devices" tone="neutral"/>:<Badge label="All compliant" tone="good"/>}>
           <div className="device-hero">
-            <CircleGauge pct={devices ? devComplPct : 0} size={70} color={devices && (devices.totalDevices??0)>0 ? undefined : "var(--color-muted)"}/>
+            {!devTotalUnknown && <CircleGauge pct={devices ? devComplPct : 0} size={70} color={devices && (devices.totalDevices??0)>0 ? undefined : "var(--color-muted)"}/>}
             <div className="stat-col">
-              <StatBox value={devices ? Math.max(0, devEffectiveTotal - devNonCompliant) : "—"} label="Compliant"/>
+              <StatBox value={devices && !devTotalUnknown ? Math.max(0, devEffectiveTotal - devNonCompliant) : "—"} label="Compliant"/>
               <StatBox value={devNonCompliant} label="Non-compliant" color={devNonCompliant>0?"var(--status-error-text)":undefined}/>
             </div>
           </div>
@@ -300,7 +303,7 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
             !devices
               ?<EmptyState message="Run a collection to load device data"/>
               :devNonCompliant===0
-                ?<EmptyState message={devEffectiveTotal===0 ? "No managed devices found. Enrol devices in Intune to see compliance here." : "All devices are compliant"}/>
+                ?<EmptyState message={devTotalUnknown ? "No non-compliant devices reported. The device total could not be read; see the Devices page." : devEffectiveTotal===0 ? "No managed devices found. Enrol devices in Intune to see compliance here." : "All devices are compliant"}/>
                 :<EmptyState message={`${devNonCompliant} non-compliant reported by Intune summary`}/>
           )}
         </Card>

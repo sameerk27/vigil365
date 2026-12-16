@@ -17,7 +17,7 @@ namespace M365SecurityDashboard.Api.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.11")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -1032,7 +1032,7 @@ namespace M365SecurityDashboard.Api.Data.Migrations
                     b.Property<int>("HighAlertsCount")
                         .HasColumnType("int");
 
-                    b.Property<double>("MfaCoveragePct")
+                    b.Property<double?>("MfaCoveragePct")
                         .HasColumnType("float");
 
                     b.Property<int>("NonCompliantDevicesCount")
@@ -1041,7 +1041,7 @@ namespace M365SecurityDashboard.Api.Data.Migrations
                     b.Property<int>("RiskyUsersCount")
                         .HasColumnType("int");
 
-                    b.Property<double>("SecureScorePct")
+                    b.Property<double?>("SecureScorePct")
                         .HasColumnType("float");
 
                     b.HasKey("TenantId");
@@ -1109,7 +1109,7 @@ namespace M365SecurityDashboard.Api.Data.Migrations
                     b.Property<int>("HighAlertsCount")
                         .HasColumnType("int");
 
-                    b.Property<double>("MfaCoveragePct")
+                    b.Property<double?>("MfaCoveragePct")
                         .HasColumnType("float");
 
                     b.Property<int>("NonCompliantDevicesCount")
@@ -1118,7 +1118,7 @@ namespace M365SecurityDashboard.Api.Data.Migrations
                     b.Property<int>("RiskyUsersCount")
                         .HasColumnType("int");
 
-                    b.Property<double>("SecureScorePct")
+                    b.Property<double?>("SecureScorePct")
                         .HasColumnType("float");
 
                     b.Property<Guid>("TenantId")

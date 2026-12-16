@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text.Json;
 using M365SecurityDashboard.Api.Endpoints;
 using M365SecurityDashboard.Api.Models;
@@ -10,6 +11,8 @@ namespace M365SecurityDashboard.Api.Tests;
 /// </summary>
 public sealed class HealthClientsTests
 {
+    private static readonly ClaimsPrincipal SignedIn = new(new ClaimsIdentity([new Claim(ClaimTypes.Name, "admin@x.test")], "Bearer"));
+
     [Fact]
     public async Task A_failing_client_is_counted_and_its_name_never_appears()
     {
@@ -24,7 +27,7 @@ public sealed class HealthClientsTests
             await db.SaveChangesAsync();
         }
 
-        var (status, body) = await h.SendAsync("GET", "/health");
+        var (status, body) = await h.SendAsync("GET", "/health", SignedIn);
 
         Assert.Equal(200, status);
         Assert.DoesNotContain("Secret client", body);

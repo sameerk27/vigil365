@@ -54,7 +54,7 @@ A self-hosted Microsoft 365 security monitoring dashboard that aggregates alerts
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | ASP.NET Core 8 Minimal API |
+| Backend | ASP.NET Core 10 Minimal API |
 | Frontend | React 18 + TypeScript + Vite |
 | Sign-in | Microsoft Entra sign-in (MSAL) + in-app RBAC |
 | Collection | Graph app-only — client secret **or** certificate |
@@ -68,8 +68,8 @@ A self-hosted Microsoft 365 security monitoring dashboard that aggregates alerts
 ## Prerequisites
 
 1. Windows 10/11 or Windows Server 2019+, and local administrator rights
-2. [Node.js 20+](https://nodejs.org/) (for building the installer)
-3. [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (for building the installer)
+2. [Node.js 22+](https://nodejs.org/) (for building the installer)
+3. [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (for building the installer)
 
 Nothing else is required on the server. SQL Server Express and Azure CLI are installed by the setup wizard if they are not already there.
 (MSP mode is the exception: it needs a full SQL Server edition or PostgreSQL that you provide — see [Install for an MSP](#install-for-an-msp-multi-tenant).)

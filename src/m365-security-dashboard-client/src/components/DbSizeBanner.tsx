@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Database } from "lucide-react";
-import { apiBase } from "../services/api";
+import { apiBase, apiFetch } from "../services/api";
 
 interface DbCheck { sizeBytes?: number | null; sizeWarning?: boolean; sizeWarningBytes?: number }
 
@@ -15,7 +15,8 @@ export function DbSizeBanner() {
   const [db, setDb] = useState<DbCheck | null>(null);
   useEffect(() => {
     let cancelled = false;
-    fetch(`${apiBase}/health`)
+    // Signed in: /health gives the database detail only to a signed-in caller.
+    apiFetch(`${apiBase}/health`)
       .then(r => r.json())
       .then(h => { if (!cancelled) setDb(h?.checks?.database ?? null); })
       .catch(() => { /* health unreachable: nothing to warn about here */ });

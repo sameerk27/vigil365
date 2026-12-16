@@ -3,10 +3,11 @@
 # Build context is the repo root:  docker build -t vigil365 .
 
 # ---- 1. Build the frontend (vite outputs into the API's wwwroot) ----
-FROM node:20-alpine AS frontend
+FROM node:22-alpine AS frontend
 WORKDIR /src/m365-security-dashboard-client
 COPY src/m365-security-dashboard-client/package*.json ./
-RUN npm install --no-audit --no-fund
+# npm ci installs exactly what package-lock.json names, so the image matches CI.
+RUN npm ci --no-audit --no-fund
 COPY src/m365-security-dashboard-client/ ./
 RUN npm run build
 # vite is configured with outDir ../M365SecurityDashboard.Api/wwwroot,
@@ -19,7 +20,7 @@ RUN if grep -rqE 'vigil365-e2e-fake-auth|VITE_E2E_FAKE_AUTH' /src/M365SecurityDa
 
 # ---- 2. Publish the API, including the built wwwroot ----
 # Laid out as in the repository: the csproj embeds ../../graph-permissions.json.
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /repo
 COPY graph-permissions.json ./
 COPY src/M365SecurityDashboard.Api/ ./src/M365SecurityDashboard.Api/
@@ -27,7 +28,7 @@ COPY --from=frontend /src/M365SecurityDashboard.Api/wwwroot ./src/M365SecurityDa
 RUN dotnet publish src/M365SecurityDashboard.Api/M365SecurityDashboard.Api.csproj -c Release -o /app
 
 # ---- 3. Runtime ----
-FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app ./
 
@@ -36,6 +37,13 @@ ENV ASPNETCORE_URLS=http://+:8080 \
     ASPNETCORE_ENVIRONMENT=Production \
     Security__RequireHttps=false \
     DataProtection__KeyPath=/keys
+
+# Run as the image's unprivileged "app" user, not root. The key ring and log
+# folders are created here and owned by it, so a new named volume starts out
+# writable; a volume created by an earlier root image needs a one-time chown
+# (see the CHANGELOG upgrade notes).
+RUN mkdir -p /keys /app/logs && chown -R $APP_UID:$APP_UID /keys /app/logs
+USER $APP_UID
 
 # Persist the Data Protection key ring so encrypted secrets survive restarts.
 VOLUME ["/keys", "/app/logs"]

@@ -67,6 +67,15 @@ export function setSelectedTenantId(id: string | null): void {
 // and hide the client list ClientGate needs to drop the stale choice.
 const UNSCOPED_PATHS = ["/api/auth/me", "/api/tenants/me"];
 
+/**
+ * The one call made before sign-in: /api/auth/config, which tells MSAL which
+ * tenant and app to sign in to. There is no token or chosen client yet, so it
+ * cannot go through apiFetch. Everything else must.
+ */
+export function publicFetch(url: string, init?: RequestInit): Promise<Response> {
+  return fetch(url, init);
+}
+
 export async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
   const token = await getAccessToken();
   const headers = new Headers(init?.headers);

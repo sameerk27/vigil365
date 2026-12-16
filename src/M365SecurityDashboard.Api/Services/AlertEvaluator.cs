@@ -367,8 +367,12 @@ public sealed class AlertEvaluator(
             .ToListAsync(ct);
         if (baselineSnapshots.Count == 0) return null;
 
-        var current = GetTrendValue(latest, metric);
-        var baselineAverage = baselineSnapshots.Average(s => GetTrendValue(s, metric));
+        // A snapshot whose read failed holds null for that metric. It is neither
+        // an anomaly nor part of the baseline.
+        if (GetTrendValue(latest, metric) is not { } current) return null;
+        var baselineValues = baselineSnapshots.Select(s => GetTrendValue(s, metric)).OfType<double>().ToList();
+        if (baselineValues.Count == 0) return null;
+        var baselineAverage = baselineValues.Average();
         var baselineFloor = Math.Max(1.0, baselineAverage);
         var multiplier = policy.BaselineMultiplier <= 0 ? 3.0 : policy.BaselineMultiplier;
         var requiredByBaseline = baselineFloor * multiplier;
@@ -387,7 +391,7 @@ public sealed class AlertEvaluator(
             $"Anomalous {metric}: {current:0.##} vs {baselineAverage:0.##} baseline");
     }
 
-    private static double GetTrendValue(TrendSnapshot snapshot, string metricKey) =>
+    private static double? GetTrendValue(TrendSnapshot snapshot, string metricKey) =>
         metricKey.ToLowerInvariant() switch
         {
             "riskyuserscount" => snapshot.RiskyUsersCount,

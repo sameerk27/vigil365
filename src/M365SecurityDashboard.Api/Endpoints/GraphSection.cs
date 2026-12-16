@@ -15,6 +15,13 @@ internal static class GraphSection
 {
     public const string GenericError = "An error occurred. Check server logs for details.";
 
+    /// <summary>
+    /// Shown on a card when Graph stopped part-way through one of its lists. Every
+    /// section response may carry "notes": plain sentences the page shows on the card.
+    /// </summary>
+    public const string PartialNote =
+        "Microsoft Graph returned only part of this list, so the numbers here may be low. Refresh in a few minutes to try again.";
+
     /// <param name="empty">The section's payload when there is nothing to show.</param>
     /// <param name="requiredPermission">Named in the error when Graph refuses access; null when the
     /// section's calls need more than one permission and naming one would mislead.</param>
@@ -32,7 +39,10 @@ internal static class GraphSection
         if (!await isConfigured(ct)) return Shape(empty, json, configured: false, error: null);
         try
         {
-            return Shape(await body(client()), json, configured: true, error: null);
+            var c = client();
+            var payload = await body(c);
+            var partial = c is GraphApiClient g && g.IncompleteReads.Count > 0;
+            return Shape(payload, json, configured: true, error: null, partial);
         }
         // A cancelled request has nobody to answer. An HttpClient timeout is also an
         // OperationCanceledException, but with ct not cancelled, so it still gets the error payload.
@@ -45,11 +55,18 @@ internal static class GraphSection
     }
 
     // Serialised with the app's own options so enums and naming match every other response.
-    private static IResult Shape(object payload, JsonSerializerOptions json, bool configured, string? error)
+    private static IResult Shape(object payload, JsonSerializerOptions json, bool configured, string? error, bool partial = false)
     {
         var o = JsonSerializer.SerializeToNode(payload, payload.GetType(), json) as JsonObject ?? new JsonObject();
         o["configured"] = configured;
         if (error is not null) o["error"] = error;
+        if (partial)
+        {
+            // Added to any notes the section wrote itself, so the page has one list to show.
+            o["partial"] = true;
+            if (o["notes"] is not JsonArray notes) o["notes"] = notes = new JsonArray();
+            notes.Add(PartialNote);
+        }
         return Results.Ok(o);
     }
 }

@@ -22,4 +22,14 @@ describe("DevicesPage", () => {
     expect(container.textContent).toContain("No managed devices found");
     expect(container.textContent).not.toContain("All devices are compliant");
   });
+
+  it("says the device total could not be read rather than inventing one", () => {
+    const unread = { nonCompliant: 2, notCheckedIn: 0, totalDevices: null, compliancePct: null, nonCompliantDevices: [], osBuckets: [],
+      notes: ["The total number of managed devices could not be read: permission denied."] } as never;
+    const { container } = render(<DevicesPage devices={unread} alerts={[]} mdeVulnerabilities={null} onAlertClick={vi.fn()}/>);
+    expect(container.textContent).toContain("Device total could not be read");
+    expect(container.textContent).toContain("The total number of managed devices could not be read");
+    expect(container.textContent).not.toContain("No managed devices found");
+    expect(container.textContent).not.toMatch(/\d+(\.\d)?%/); // no compliance rate from a guessed total
+  });
 });

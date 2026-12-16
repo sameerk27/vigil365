@@ -137,6 +137,15 @@ public sealed class RelationalEngines : IAsyncLifetime
         return db;
     }
 
+    /// <summary>A uniquely-named database on the given engine with nothing applied (it may not exist yet).</summary>
+    public AppDbContext CreateEmptyDatabase(DatabaseProvider provider)
+    {
+        RequireAvailable(provider);
+        var name = "vigil_test_" + Guid.NewGuid().ToString("N")[..12];
+        _engines[provider].CreatedDatabases.Add(name);
+        return Create(provider, name);
+    }
+
     /// <summary>
     /// Contexts from here run as the seeded default tenant, the same one every
     /// single-tenant install uses, so parity tests can write scoped rows without

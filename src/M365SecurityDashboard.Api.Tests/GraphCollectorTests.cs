@@ -146,6 +146,30 @@ public sealed class GraphCollectorTests
         Assert.False(await IsResolvedAsync(db, "dev-2"));
     }
 
+    [Fact]
+    public async Task A_partial_audit_log_read_saves_nothing_and_says_so_then_the_next_run_saves_it_all()
+    {
+        using var db = TestAppDbContextFactory.Create();
+        var secondPageFails = true;
+        const string page1 = """{"value":[{"id":"a-new","activityDisplayName":"Add member to role","activityDateTime":"2026-12-04T10:00:00Z"}],"@odata.nextLink":"https://graph.test/audit-page-2"}""";
+        const string page2 = """{"value":[{"id":"a-old","activityDisplayName":"Update user","activityDateTime":"2026-12-04T09:00:00Z"}]}""";
+        var graph = new ScriptedGraph(new()
+        {
+            ["/audit-page-2"] = () => secondPageFails ? Status(HttpStatusCode.ServiceUnavailable) : Json(page2),
+            ["/auditLogs/directoryAudits"] = () => Json(page1),
+        });
+
+        var first = await Collector(db, graph).CollectAsync(CancellationToken.None);
+
+        Assert.Empty(db.AuditEvents);
+        Assert.Contains(GraphCollector.PartialAuditReadMessage, first.SourceFailureDetails);
+
+        secondPageFails = false;
+        await Collector(db, graph).CollectAsync(CancellationToken.None);
+
+        Assert.Equal(["a-new", "a-old"], db.AuditEvents.Select(e => e.ExternalId).OrderBy(x => x).ToArray());
+    }
+
     private static void SeedMfaRow(AppDbContext db, string id, bool registered)
     {
         db.SecurityAlerts.Add(new SecurityAlert
@@ -176,6 +200,47 @@ public sealed class GraphCollectorTests
 
         var ids = await db.SecurityAlerts.AsNoTracking().Where(a => a.AlertType == "MfaStatus").Select(a => a.ExternalId).ToListAsync();
         Assert.Equal(new[] { "m1", "m2" }, ids.OrderBy(i => i));
+    }
+
+    [Fact]
+    public async Task MFA_coverage_in_the_trend_leaves_guests_out()
+    {
+        using var db = TestAppDbContextFactory.Create();
+        var graph = new ScriptedGraph(new()
+        {
+            ["userRegistrationDetails"] = () => Json("""
+                {"value":[
+                  {"id":"m1","userType":"member","isMfaRegistered":true},
+                  {"id":"m2","userType":"member","isMfaRegistered":false},
+                  {"id":"g1","userType":"guest","isMfaRegistered":false},
+                  {"id":"g2","userType":"guest","isMfaRegistered":false}]}
+                """),
+            ["secureScores"] = () => Json("""{"value":[{"currentScore":30,"maxScore":60}]}"""),
+        });
+
+        await Collector(db, graph).CollectAsync(CancellationToken.None);
+
+        var snap = await db.TrendSnapshots.SingleAsync();
+        Assert.Equal(50.0, snap.MfaCoveragePct);
+        Assert.Equal(50.0, snap.SecureScorePct);
+    }
+
+    [Fact]
+    public async Task A_trend_value_that_could_not_be_read_is_empty_not_zero()
+    {
+        using var db = TestAppDbContextFactory.Create();
+        var graph = new ScriptedGraph(new()
+        {
+            ["/mfa-page-2"] = () => Status(HttpStatusCode.ServiceUnavailable),
+            ["userRegistrationDetails"] = () => Json("""{"value":[{"id":"m1","userType":"member","isMfaRegistered":true}],"@odata.nextLink":"https://graph.test/mfa-page-2"}"""),
+            ["secureScores"] = () => Status(HttpStatusCode.Forbidden),
+        });
+
+        await Collector(db, graph).CollectAsync(CancellationToken.None);
+
+        var snap = await db.TrendSnapshots.SingleAsync();
+        Assert.Null(snap.MfaCoveragePct);   // half a list is not the tenant's coverage
+        Assert.Null(snap.SecureScorePct);
     }
 
     [Fact]

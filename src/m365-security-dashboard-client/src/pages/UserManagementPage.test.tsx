@@ -47,3 +47,28 @@ describe("UserManagementPage load failures (cli-13)", () => {
     expect(screen.queryByText("No users yet.")).toBeNull();
   });
 });
+
+describe("UserManagementPage audit export", () => {
+  const routes = (exportReply: { headers?: Record<string, string> }) => ({
+    "GET /api/tenants": { body: [] },
+    "GET /api/tenants/assignments": { body: {} },
+    "GET /api/api-tokens": { body: [] },
+    "GET /api/admin/users": { body: [user] },
+    "GET /api/admin/audit-log": { body: [entry] },
+    "GET /api/admin/audit-log/export": { body: "Id\n", ...exportReply },
+  });
+
+  it("says when the export holds only the newest entries", async () => {
+    const toasts: { message: string; type?: string }[] = [];
+    const { registerToastHandler } = await import("../services/toast");
+    registerToastHandler(t => toasts.push(t));
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+    mockApi(routes({ headers: { "X-Vigil-Export-Total": "150000", "X-Vigil-Export-Rows": "100000" } }));
+    page();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Export CSV" }));
+
+    await vi.waitFor(() => expect(toasts.at(-1)?.message).toMatch(/newest 100,000 of 150,000 entries/));
+    expect(toasts.at(-1)?.type).toBe("info");
+  });
+});

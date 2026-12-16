@@ -39,10 +39,11 @@ export type IdentityData = {
   signIns: { total: number; failed: number; risky: number; foreign: number };
   foreignSignIns: { title: string; userPrincipalName?: string; detectedAt: string }[];
   recentAdminActivity: { activityDateTime?: string; activityDisplayName?: string; initiatedByUser?: string; result?: string }[];
+  notes?: string[];
 };
 
 export type DevicesData = {
-  nonCompliant: number; notCheckedIn: number; totalDevices: number; compliancePct: number;
+  nonCompliant: number; notCheckedIn: number; totalDevices: number | null; compliancePct: number | null; notes?: string[];
   nonCompliantDevices: { deviceName?: string; userPrincipalName?: string; description?: string; lastUpdatedAt: string }[];
   osBuckets?: { os: string; version: string; count: number }[];
 };
@@ -53,20 +54,20 @@ export type ServiceHealthData = {
 };
 
 export type LicenseSku = { name: string; consumed: number; purchased: number; available: number };
-export type LicenseData = { configured: boolean; error?: string; skus: LicenseSku[]; totalPurchased: number; totalConsumed: number };
+export type LicenseData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; skus: LicenseSku[]; totalPurchased: number; totalConsumed: number };
 
 export type InactiveUser = { upn: string; name?: string; lastSignIn?: string; hasLicense: boolean; daysSince: number };
-export type InactiveUsersData = { configured: boolean; error?: string; inactive90Count: number; neverSignedInCount: number; totalUsers: number; inactive90: InactiveUser[]; neverSignedIn: InactiveUser[] };
+export type InactiveUsersData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; inactive90Count: number; neverSignedInCount: number; totalUsers: number; inactive90: InactiveUser[]; neverSignedIn: InactiveUser[] };
 
 export type ExpiryUser = { upn: string; name?: string; daysUntilExpiry: number; lastChanged?: string };
-export type PasswordExpiryData = { configured: boolean; error?: string; expiringSoonCount: number; expiredCount: number; neverExpiresCount: number; totalUsers: number; expiringSoon: ExpiryUser[]; expired: ExpiryUser[]; neverExpire: { upn: string; name?: string }[] };
+export type PasswordExpiryData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; expiringSoonCount: number; expiredCount: number; neverExpiresCount: number; totalUsers: number; expiringSoon: ExpiryUser[]; expired: ExpiryUser[]; neverExpire: { upn: string; name?: string }[] };
 
 export type CAPolicy = { name: string; state: string; inclUsers: string; exclUsers: string; apps: string; controls: string[] };
-export type ConditionalAccessData = { configured: boolean; error?: string; enabled: number; disabled: number; reportOnly: number; policies: CAPolicy[] };
+export type ConditionalAccessData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; enabled: number; disabled: number; reportOnly: number; policies: CAPolicy[] };
 
 
 export type SignInEntry = { upn?: string; app?: string; created?: string; city?: string; country?: string; success: boolean };
-export type SignInLocationsData = { configured: boolean; error?: string; total: number; countries: number; failures: number; byCountry: { country: string; count: number; failures: number }[]; recent: SignInEntry[] };
+export type SignInLocationsData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; total: number; countries: number; failures: number; byCountry: { country: string; count: number; failures: number }[]; recent: SignInEntry[] };
 
 export type DefenderAlert = {
   id?: string; title?: string; description?: string; severity: string; status: string;
@@ -75,7 +76,7 @@ export type DefenderAlert = {
   alertWebUrl?: string; incidentId?: string; mitreTechniques: string[] | string;
   recommendedActions?: string; actorDisplayName?: string; threatDisplayName?: string;
 };
-export type DefenderAlertsData = { configured: boolean; error?: string; total: number; bySeverity: Record<string,number>; bySource: Record<string,number>; alerts: DefenderAlert[] };
+export type DefenderAlertsData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; total: number; bySeverity: Record<string,number>; bySource: Record<string,number>; alerts: DefenderAlert[] };
 
 export type SecurityIncident = {
   id?: string; displayName?: string; severity: string; status: string;
@@ -84,36 +85,36 @@ export type SecurityIncident = {
   description?: string; recommendedActions?: string;
 };
 export type SecurityIncidentsData = { 
-  configured: boolean; error?: string; total: number; 
+  configured: boolean; error?: string; partial?: boolean; notes?: string[]; total: number; 
   bySeverity: Record<string,number>; 
   incidents: SecurityIncident[];
   mitre?: { technique: string; count: number }[];
   trend?: { date: string; value: number }[];
 };
 
-export type PrivilegedRole = { roleId?: string; roleName?: string; memberCount: number; members: { displayName?: string; userPrincipalName?: string }[] };
-export type PrivilegedRolesData = { configured: boolean; error?: string; roles: PrivilegedRole[]; totalPrivilegedUsers: number };
+export type PrivilegedRole = { roleId?: string; roleName?: string; memberCount: number | null; membersUnread?: boolean; members: { displayName?: string; userPrincipalName?: string }[] };
+export type PrivilegedRolesData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; roles: PrivilegedRole[]; totalPrivilegedUsers: number };
 /** Shape of every alerts_v2-backed section (server: Endpoints/AlertV2Row.cs). Severity and status are never null. */
 export type GraphSecurityAlert = {
   id?: string; title?: string; severity: string; status: string; category?: string; serviceSource?: string;
   createdDateTime?: string; description?: string; alertWebUrl?: string; mitreTechniques?: string[];
 };
 export type DlpAlert = GraphSecurityAlert;
-export type DlpAlertsData = { configured: boolean; error?: string; total: number; bySeverity: Record<string,number>; bySource: Record<string,number>; alerts: DlpAlert[] };
+export type DlpAlertsData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; total: number; bySeverity: Record<string,number>; bySource: Record<string,number>; alerts: DlpAlert[] };
 export type MdeAlert = GraphSecurityAlert & { mitreTechniques: string[] };
-export type MdeVulnerabilitiesData = { configured: boolean; error?: string; total: number; bySeverity: Record<string,number>; byCategory: Record<string,number>; alerts: MdeAlert[] };
+export type MdeVulnerabilitiesData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; total: number; bySeverity: Record<string,number>; byCategory: Record<string,number>; alerts: MdeAlert[] };
 export type PimActivation = { id?: string; action?: string; status?: string; createdDateTime?: string; justification?: string; principalDisplayName?: string; principalUpn?: string; roleName?: string };
-export type PimData = { configured: boolean; error?: string; total: number; activations: PimActivation[] };
+export type PimData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; total: number; activations: PimActivation[] };
 export type EmailProtectionAlert = GraphSecurityAlert & { userPrincipalName?: string };
 export type EmailProtectionData = { 
-  configured: boolean; error?: string; total: number; 
+  configured: boolean; error?: string; partial?: boolean; notes?: string[]; total: number; 
   byCategory: Record<string,number>; bySeverity: Record<string,number>; 
   alerts: EmailProtectionAlert[];
   topTargetedUsers?: { user: string; count: number }[];
   trend?: { date: string; value: number }[];
 };
 export type PurviewLabel = { id?: string; name?: string; description?: string; color?: string; sensitivity: number; isActive: boolean };
-export type PurviewData = { configured: boolean; error?: string; labelCount: number; labels: PurviewLabel[] };
+export type PurviewData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; labelCount: number; labels: PurviewLabel[] };
 
 export type MdiAlert = MdeAlert;
 // Defender for IDENTITY (MDI) — distinct from Defender for Office 365 (MDO).
@@ -128,19 +129,19 @@ export type MdiAlertsData = {
 };
 
 export type McasAlert = GraphSecurityAlert;
-export type McasAlertsData = { configured: boolean; error?: string; total: number; bySeverity: Record<string,number>; byCategory: Record<string,number>; alerts: McasAlert[] };
+export type McasAlertsData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; total: number; bySeverity: Record<string,number>; byCategory: Record<string,number>; alerts: McasAlert[] };
 
 export type InsiderRiskAlert = GraphSecurityAlert;
-export type InsiderRiskData = { configured: boolean; error?: string; note?: string | null; total: number; bySeverity: Record<string,number>; alerts: InsiderRiskAlert[] };
+export type InsiderRiskData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; note?: string | null; total: number; bySeverity: Record<string,number>; alerts: InsiderRiskAlert[] };
 
 export type RiskDetection = { id?: string; riskEventType?: string; riskLevel: string; riskState: string; userDisplayName?: string; userPrincipalName?: string; lastUpdatedDateTime?: string; activityDateTime?: string; ipAddress?: string; city?: string; country?: string };
-export type RiskDetectionsData = { configured: boolean; error?: string; total: number; byType: Record<string,number>; byLevel: Record<string,number>; detections: RiskDetection[] };
+export type RiskDetectionsData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; total: number; byType: Record<string,number>; byLevel: Record<string,number>; detections: RiskDetection[] };
 
 export type IdentityHealthIssue = { id?: string; displayName?: string; issueType?: string; severity: string; status: string; description?: string; recommendations?: string; createdDateTime?: string; domainNames: string[]; sensorDNSNames: string[] };
-export type IdentityHealthData = { configured: boolean; error?: string; total: number; bySeverity: Record<string,number>; issues: IdentityHealthIssue[] };
+export type IdentityHealthData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; total: number; bySeverity: Record<string,number>; issues: IdentityHealthIssue[] };
 
 export type AttackSim = { id?: string; displayName?: string; attackType?: string; status: string; createdDateTime?: string; completionDateTime?: string; numberOfUsersTargeted: number; compromisedRate: number; clickedPhishingLinkCount: number; didNotClickLinkCount: number };
-export type AttackSimulationData = { configured: boolean; error?: string; total: number; totalTargeted: number; avgCompromiseRate: number; simulations: AttackSim[] };
+export type AttackSimulationData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; total: number; totalTargeted: number; avgCompromiseRate: number; simulations: AttackSim[] };
 
 /** A standing rule that stops matching alerts being raised at all. */
 export interface SuppressionRule {
@@ -286,7 +287,7 @@ export interface CaGapFinding {
   severity: string; title: string; detail: string; recommendation: string;
 }
 export interface SharingPosture {
-  configured: boolean; error?: string;
+  configured: boolean; error?: string; partial?: boolean; notes?: string[];
   sharingCapability?: string | null; oneDriveSharingCapability?: string | null; defaultLinkType?: string | null;
   findings: CaGapFinding[];
 }

@@ -57,8 +57,8 @@ Write-Host "`n=== Vigil365 installer ===`n" -ForegroundColor Cyan
 
 # 1. Prerequisites
 Write-Host "[1/4] Checking prerequisites..." -ForegroundColor Yellow
-Test-Tool "dotnet" "Install the .NET 8 SDK: https://dotnet.microsoft.com/download/dotnet/8.0"
-Test-Tool "npm"    "Install Node.js 20+: https://nodejs.org/"
+Test-Tool "dotnet" "Install the .NET 10 SDK: https://dotnet.microsoft.com/download/dotnet/10.0"
+Test-Tool "npm"    "Install Node.js 22+: https://nodejs.org/"
 Write-Host "      .NET and Node found." -ForegroundColor Green
 
 # 2. Build the frontend into the API's wwwroot

@@ -174,6 +174,9 @@ public sealed class GraphCollector(
     /// on the newest stored event (with a 10-minute overlap for late arrivals);
     /// first run looks back 24h. Records are deduped on (Source, ExternalId).
     /// </summary>
+    internal const string PartialAuditReadMessage =
+        "Only part of the audit log came back from Microsoft Graph, so none of it was saved. The next collection will read it again.";
+
     private async Task CollectAuditEventsAsync(CancellationToken ct)
     {
         var newest = await db.AuditEvents
@@ -182,8 +185,14 @@ public sealed class GraphCollector(
         var since = (newest?.AddMinutes(-10) ?? DateTimeOffset.UtcNow.AddHours(-24))
             .UtcDateTime.ToString("O");
 
-        var rows = await graph.GetCollectionAsync(
+        var read = await graph.ReadCollectionAsync(
             WithFilter("/v1.0/auditLogs/directoryAudits?$top=200", $"activityDateTime ge {since}"), ct);
+        // The watermark is the newest stored event, so storing a short read would
+        // move it past the pages that never came back and they would never be
+        // collected. Store nothing; the next run reads the same window again.
+        if (!read.Complete)
+            throw new InvalidOperationException(PartialAuditReadMessage);
+        var rows = read.Items;
         if (rows.Count == 0) return;
 
         var incomingIds = rows.Select(r => Text(r, "id")).Where(id => id != null).Cast<string>().ToList();
@@ -462,8 +471,10 @@ public sealed class GraphCollector(
         // Microsoft Purview best practice: Track compliance operations findings (Quarantine, Mail flow, DLP)
         var complianceIssuesCount = await open.CountAsync(a => a.Service == M365ServiceArea.ExchangeOnline, ct);
 
-        // Calculate Secure Score
-        double secureScorePct = 0;
+        // Secure Score and MFA coverage are null, not 0, when they cannot be read:
+        // a 0 would plot as a collapse, trip "below N%" policies and show as
+        // drift from the baseline, all for a read that failed.
+        double? secureScorePct = null;
         var graphConfigured = await credentials.IsConfiguredAsync(ct);
         if (graphConfigured)
         {
@@ -475,30 +486,40 @@ public sealed class GraphCollector(
                 if (items.Count > 0)
                 {
                     var latest = items[0];
-                    var cs = latest.TryGetProperty("currentScore", out var cVal) && cVal.ValueKind == JsonValueKind.Number ? cVal.GetDouble() : 0;
-                    var ms = latest.TryGetProperty("maxScore", out var mVal) && mVal.ValueKind == JsonValueKind.Number ? mVal.GetDouble() : 100;
-                    if (ms == 0) ms = 100;
-                    secureScorePct = Math.Round(cs / ms * 100, 1);
+                    if (latest.TryGetProperty("currentScore", out var cVal) && cVal.ValueKind == JsonValueKind.Number
+                        && latest.TryGetProperty("maxScore", out var mVal) && mVal.ValueKind == JsonValueKind.Number
+                        && mVal.GetDouble() > 0)
+                        secureScorePct = Math.Round(cVal.GetDouble() / mVal.GetDouble() * 100, 1);
                 }
             }
-            catch { /* ignore */ }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Secure Score could not be read; the trend point is left empty");
+            }
         }
 
-        // Calculate MFA Coverage Pct
-        double mfaCoveragePct = 0;
+        double? mfaCoveragePct = null;
         if (graphConfigured)
         {
             try
             {
-                var reg = await graph.GetCollectionAsync("/v1.0/reports/authenticationMethods/userRegistrationDetails", ct);
-                var mfaTotal = reg.Count;
-                if (mfaTotal > 0)
+                var reg = await graph.ReadCollectionAsync("/v1.0/reports/authenticationMethods/userRegistrationDetails?$top=100", ct);
+                // A percentage of part of the list is not the tenant's coverage.
+                // Guests are left out, as the MFA registration alerts leave them out.
+                if (reg.Complete)
                 {
-                    var mfaRegistered = reg.Count(r => r.TryGetProperty("isMfaRegistered", out var p) && p.ValueKind == JsonValueKind.True);
-                    mfaCoveragePct = Math.Round((double)mfaRegistered / mfaTotal * 100, 1);
+                    var members = reg.Items.Where(IsNotGuest).ToList();
+                    if (members.Count > 0)
+                    {
+                        var mfaRegistered = members.Count(r => r.TryGetProperty("isMfaRegistered", out var p) && p.ValueKind == JsonValueKind.True);
+                        mfaCoveragePct = Math.Round((double)mfaRegistered / members.Count * 100, 1);
+                    }
                 }
             }
-            catch { /* ignore */ }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "MFA registration could not be read; the trend point is left empty");
+            }
         }
 
         var snapshot = new TrendSnapshot

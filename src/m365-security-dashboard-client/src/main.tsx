@@ -19,7 +19,8 @@ import {
   RiskDetectionsData, IdentityHealthData, AttackSimulationData, AlertPolicy, TriggeredAlert,
   PurviewData
 } from "./services/types";
-import { apiBase, apiFetch, AuthContext, initMsal, acApi, AUTO_REFRESH_SEC, useAuth, registerNavHandler, registerRefreshHandler, setEditionMode, isMspMode, getActiveClientName } from "./services/api";
+import { apiBase, apiFetch, publicFetch, AuthContext, initMsal, acApi, AUTO_REFRESH_SEC, useAuth, registerNavHandler, registerRefreshHandler, setEditionMode, isMspMode, getActiveClientName } from "./services/api";
+import { panelName } from "./services/panelNames";
 import { showToast } from "./services/toast";
 import { ToastContainer } from "./components/ToastContainer";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -348,6 +349,8 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
   // Correlation id of the failing request, so the banner can tell an admin
   // exactly which server-log entry to look up.
   const [errorId, setErrorId] = useState("");
+  // Cards whose list Microsoft Graph returned only in part this refresh.
+  const [partialPanels, setPartialPanels] = useState<string[]>([]);
   const [lastRefresh, setLastRefresh] = useState(new Date());
   const [running, setRunning] = useState(false);
   const [selectedAlert, setSelectedAlert] = useState<SecurityAlert|null>(null);
@@ -393,6 +396,7 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
     // the truth about what actually loaded.
     let attempted = 0, failed = 0;
     let correlationId = "";
+    const partial = new Set<string>();
 
     // Helper: fetch one endpoint and update state immediately on resolve
     // Each request has a 20-second timeout so slow Graph calls don't block the loading bar
@@ -415,8 +419,12 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
           return safeJson(r);
         })
         .then((v: T) => {
-          if (!ctrl.signal.aborted && v != null)
+          if (!ctrl.signal.aborted && v != null) {
+            const n = (v as { notes?: unknown }).notes;
+            if ((v as { partial?: boolean }).partial || (Array.isArray(n) && n.length > 0))
+              partial.add(panelName(url));
             setter(transform ? transform(v) : v);
+          }
         })
         .catch(() => { failed++; /* individual failure or timeout */ });
     };
@@ -452,6 +460,7 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
         fetchOne(`${apiBase}/api/dashboard/attack-simulation`, setAttackSimulation),
       ]);
       if (ctrl.signal.aborted) return;
+      setPartialPanels([...partial].sort());
 
       // Total failure: the API is unreachable/down. Do NOT advance the refresh
       // stamp — the cards on screen are stale and must not look current.
@@ -692,6 +701,11 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
           </div>
         )}
         {loading && !isInitialLoad && <div className="loading-bar"><div className="loading-bar-fill"/></div>}
+        {partialPanels.length > 0 && (
+          <div className="partial-banner" role="status">
+            Some numbers may be low. Microsoft Graph returned only part of the data, or refused part of it, for: {partialPanels.join(", ")}. Each card says what is missing. Refresh in a few minutes to try again.
+          </div>
+        )}
         {error && (
           <div className="err-banner" role="alert">
             <span className="err-banner-msg">{error}</span>
@@ -783,7 +797,7 @@ function AuthGate() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch(`${apiBase}/api/auth/config`);
+        const res = await publicFetch(`${apiBase}/api/auth/config`);
         if (!res.ok) { setAuthReady(true); return; }
         const cfg: { clientId: string; tenantId: string; redirectUri: string; instance?: string; mode?: string } = await res.json();
         setEditionMode(cfg.mode); // before first render of any page: gates the MSP surface

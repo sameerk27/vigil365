@@ -15,7 +15,10 @@ public static class AuthHealthEndpoints
         // uptime monitors). Reports DB connectivity, Graph configuration, and freshness of
         // the last collection run. No Graph call is made — probes fire frequently and must
         // stay cheap. 200 = healthy/degraded (app can serve traffic), 503 = DB unreachable.
-        app.MapGet("/health", async (AppDbContext db, IOptions<GraphOptions> options, IOptions<DatabaseOptions> dbOptions, CancellationToken ct) =>
+        // An anonymous caller (a probe, or anyone on the network) gets the status and time
+        // only; the status code is what probes act on. The detail is for signed-in users.
+        app.MapGet("/health", async (HttpContext http, AppDbContext db, IOptions<GraphOptions> options, IOptions<DatabaseOptions> dbOptions,
+            ILogger<HealthCheckLog> logger, CancellationToken ct) =>
         {
             var dbOk = false;
             string? dbError = null;
@@ -59,14 +62,21 @@ public static class AuthHealthEndpoints
                     }
                 }
             }
-            catch (Exception ex) { dbError = ex.Message; }
+            // The driver's own message can name the server, port and login; it goes
+            // to the log, and the response says only that the database was not reached.
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Health check: database unreachable");
+                dbError = HealthView.DatabaseUnreachable;
+            }
 
             var graphConfigured = options.Value.IsConfigured();
             var status = !dbOk ? "unhealthy"
                 : !graphConfigured || collectionFresh == false || sizeWarning || failingClients > 0 ? "degraded"
                 : "healthy";
 
-            var body = new
+            var checkedAt = DateTimeOffset.UtcNow;
+            object body = http.User.Identity?.IsAuthenticated != true ? HealthView.Public(status, checkedAt) : new
             {
                 status,
                 version = typeof(Program).Assembly.GetName().Version?.ToString(3),
@@ -77,7 +87,7 @@ public static class AuthHealthEndpoints
                     clients = new { failing = failingClients },
                     collection = lastCollection
                 },
-                checkedAt = DateTimeOffset.UtcNow
+                checkedAt
             };
             return dbOk ? Results.Ok(body) : Results.Json(body, statusCode: StatusCodes.Status503ServiceUnavailable);
         }).AllowAnonymous();
