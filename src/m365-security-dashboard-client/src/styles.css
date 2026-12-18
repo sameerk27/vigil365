@@ -170,6 +170,111 @@
   --card-gap:  8px;
 }
 
+/* ── Dark theme ──────────────────────────────────────────────────────────────
+   Set on <html> (data-theme="dark") by display-prefs.js before first paint and
+   by main.tsx at runtime. This overrides tokens only — every component already
+   reads these variables, so nothing else changes. Values are chosen so body and
+   secondary text clear WCAG AA (≥4.5:1) on the card, subtle and app surfaces.
+   Intentionally light-only and therefore NOT overridden here: the login/marketing
+   surface (already dark by design), @media print, the collapsed sidebar (dark in
+   both themes), and solid accent buttons with white text (same contrast in both). */
+:root[data-theme="dark"] {
+  /* Surfaces — app is darkest, cards sit above it, subtle is an inset below card */
+  --bg-app: #0a0f1a;   --bg-card: #141c2b;   --bg-subtle: #0f1623;
+  --border: #273344;   --border-soft: #1b2535;
+  /* Sidebar already reads dark; nudge the active tint brighter for contrast */
+  --sidebar-item-active: rgba(96, 165, 250, .2);
+  /* Text */
+  --text: #e6edf6;   --text-mid: #aab8cd;   --text-muted: #94a3b8;   --text-faint: #8696ad;
+  /* Brand — keep the button fill identical (white-on-#2563eb stays AA); brighten decoration */
+  --accent-pale: #3b82f6;   --accent-paler: #1e4976;
+
+  /* Status pills */
+  --pill-neutral-fg:#cbd5e1; --pill-neutral-bg:#1b2535; --pill-neutral-bd:#334155;
+  --pill-good-fg:#86efac;    --pill-good-bg:#0f2a1a;    --pill-good-bd:#1f5133;
+  --pill-warn-fg:#fcd34d;    --pill-warn-bg:#2a2110;    --pill-warn-bd:#5a4418;
+  --pill-err-fg:#fda4af;     --pill-err-bg:#2a1116;     --pill-err-bd:#5a2230;
+  --pill-info-fg:#93c5fd;    --pill-info-bg:#10233f;    --pill-info-bd:#1e4976;
+
+  /* Elevation — on a dark ground shadows are deeper and borders carry more weight */
+  --shadow-tab-active: 0 1px 2px rgba(0,0,0,.5);
+
+  /* Legacy --color-* names that hold literal (non-var) values in :root */
+  --color-primary-subtle:#10233f;
+  --color-primary-border:#1e4976;
+  --color-text-secondary:#c7d2e0;
+  --color-hint:#475569;
+  --shadow-card:   0 1px 3px rgba(0,0,0,.45);
+  --shadow-modal:  0 10px 36px rgba(0,0,0,.62);
+  --shadow-raised: 0 4px 16px rgba(0,0,0,.5);
+
+  /* Severity ramp — lift bg/border/text onto the dark ground, keep icons vivid */
+  --sev-critical-bg:#2a1116; --sev-critical-border:#5a2230; --sev-critical-text:#fda4af; --sev-critical-icon:#fb7185;
+  --sev-high-bg:#2a1a0e;     --sev-high-border:#5a3a1a;     --sev-high-text:#fdba74;     --sev-high-icon:#fb923c;
+  --sev-medium-bg:#2a2410;   --sev-medium-border:#5a4e1a;   --sev-medium-text:#fcd34d;   --sev-medium-icon:#fbbf24;
+  --sev-low-bg:#10233f;      --sev-low-border:#1e4976;      --sev-low-text:#93c5fd;      --sev-low-icon:#60a5fa;
+  --sev-info-bg:#141c28;     --sev-info-border:#2a3a4f;     --sev-info-text:#94a3b8;     --sev-info-icon:#94a3b8;
+
+  /* Status palette (mirrors good/warn/error) */
+  --status-good-bg:#0f2a1a;  --status-good-border:#1f5133;  --status-good-text:#86efac;  --status-good-icon:#4ade80;
+  --status-warn-bg:#2a2110;  --status-warn-border:#5a4418;  --status-warn-text:#fcd34d;  --status-warn-icon:#fbbf24;
+  --status-error-bg:#2a1116; --status-error-border:#5a2230; --status-error-text:#fda4af; --status-error-icon:#fb7185;
+
+  /* Row hover */
+  --row-hover:#16223a;
+
+  /* Tokens referenced inline with light fallbacks (var(--surface,#fff) etc.) — the
+     MSP rollup/onboarding/assignment surfaces. Defined only here; light keeps its
+     inline fallbacks untouched. */
+  --surface:#141c2b;   --surface-2:#0f1623;
+  --success:#4ade80;   --warning:#fbbf24;   --error:#f87171;
+}
+
+/* A few spots that pin a literal light colour; give them a dark counterpart. */
+:root[data-theme="dark"] .ui-toggle-track { background:#334155; }
+:root[data-theme="dark"] .ui-btn-secondary:hover:not(:disabled) { border-color:#475569; }
+:root[data-theme="dark"] .mitre-tag { background:#1e293b; color:#bfd0ff; border-color:#334155; }
+:root[data-theme="dark"] .mitre-tag:hover { background:#263450; }
+:root[data-theme="dark"] .card-count { background:#1e2a44; color:#bfd0ff; }
+/* Accent used as TEXT (links, chips, labels) is ~3.3:1 on the dark card; lift it
+   to a brighter blue (~7:1). Accent-filled buttons keep #2563eb (white-on-fill
+   stays AA) and accent SVG icons are not text, so neither is touched here. */
+:root[data-theme="dark"] .page-help-links a,
+:root[data-theme="dark"] .setup-step-go,
+:root[data-theme="dark"] .setup-progress-chip,
+:root[data-theme="dark"] .card-link-btn,
+:root[data-theme="dark"] .dryrun-times summary,
+:root[data-theme="dark"] .copy-btn:hover,
+:root[data-theme="dark"] .more-link,
+:root[data-theme="dark"] .portal-link,
+:root[data-theme="dark"] .incident-alert-count,
+:root[data-theme="dark"] .toast-action,
+:root[data-theme="dark"] .bulk-count,
+:root[data-theme="dark"] .search-summary,
+:root[data-theme="dark"] .trends-action-btn:hover,
+:root[data-theme="dark"] .ui-btn-tertiary,
+:root[data-theme="dark"] .posture-check:hover,
+:root[data-theme="dark"] .posture-check:focus-visible,
+:root[data-theme="dark"] .posture-detail a,
+:root[data-theme="dark"] [data-inline-style="inline-77bb2699b3"],
+:root[data-theme="dark"] [data-inline-style="inline-a93cdb2f81"] { color:#60a5fa; }
+:root[data-theme="dark"] .tone-info { color:#60a5fa !important; }
+/* Literal severity chips on the MSP cross-client queue */
+:root[data-theme="dark"] .sev-critical { background:#2a1116; color:#fda4af; }
+:root[data-theme="dark"] .sev-high { background:#2a1a0e; color:#fdba74; }
+:root[data-theme="dark"] .sev-medium { background:#2a2410; color:#fcd34d; }
+:root[data-theme="dark"] .sev-low { background:#1e293b; color:#cbd5e1; }
+/* Muted inline meta text — lift off the dark card to stay legible (AA) */
+:root[data-theme="dark"] [data-inline-style="inline-e1acedac9b"],
+:root[data-theme="dark"] [data-inline-style="inline-f0d87d4de4"] { color:#94a3b8; }
+/* Banners that pin a light tint + dark text; both must flip or the text vanishes */
+:root[data-theme="dark"] .token-created { background:#0f2a1a; border-color:#1f5133; color:#86efac; }
+:root[data-theme="dark"] .db-size-banner { background:#2a2110; border-color:#5a4418; color:#fcd34d; }
+:root[data-theme="dark"] .purview-banner strong,
+:root[data-theme="dark"] .notice-warn strong,
+:root[data-theme="dark"] .purview-banner p,
+:root[data-theme="dark"] .notice-warn p { color:var(--pill-warn-fg); }
+
 
 /* ── Reset & Base ────────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }

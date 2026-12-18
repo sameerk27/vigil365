@@ -11,9 +11,15 @@
  */
 (function () {
   try {
-    if (localStorage.getItem("m365-theme") === "dark") {
-      document.documentElement.classList.add("dark");
-    }
+    var saved = localStorage.getItem("m365-theme");
+    var theme =
+      saved === "light" || saved === "dark"
+        ? saved
+        : window.matchMedia &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
+    document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.density =
       localStorage.getItem("m365-density") === "compact" ? "compact" : "comfortable";
   } catch (e) {
