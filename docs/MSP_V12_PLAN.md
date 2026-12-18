@@ -148,7 +148,7 @@ Size: S ≈ ½ day · M ≈ 1–2 days · L ≈ 3–4 days.
 
 | ID | Item | Size |
 |---|---|---|
-| U14 | Dark mode (existing design TODO, `main.tsx:276,627`) | M |
+| U14 | Dark mode (existing design TODO, `main.tsx:276,627`) ✅ built: `data-theme` token layer in `styles.css`, header toggle + OS default + pre-paint bootstrap (`public/display-prefs.js`), axe runs in dark (`e2e/signed-in/a11y.spec.ts`). | M |
 | U15 | Brand preview in onboarding | S |
 | U16 | Peek a client from its rollup card without switching | M |
 | U17 | Bulk roster actions (deactivate many, re-test all) | S |

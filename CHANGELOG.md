@@ -10,6 +10,14 @@ version lives in exactly two places — the API's `<Version>` and the client's
 
 ## [Unreleased]
 
+### Added
+- **Dark theme.** A sun/moon button in the header switches between light and dark; the choice is
+  remembered. With no choice made, Vigil365 follows the operating system's light/dark setting and
+  keeps tracking it until you pick one. The theme is applied before the page paints, so a returning
+  user never sees a flash of the wrong one. Every surface, pill, severity tint and chart keeps its
+  meaning in dark; the accessibility checks that cover the rendered screens now run in dark as well
+  as light, so text contrast is verified in both.
+
 ### Changed
 - **Vigil365 now runs on .NET 10.** Microsoft stopped security updates for .NET 8 on
   10 November 2026; .NET 10 is supported until November 2028. The server's packages move

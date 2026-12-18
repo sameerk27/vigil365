@@ -183,3 +183,52 @@ test('Power Platform alerts, activity and rules, with a permission missing', asy
   await expect(page.getByRole('alert').filter({ hasText: 'need one more permission' })).toBeVisible();
   expect(await axeViolations(page, 'main')).toBe('');
 });
+
+// Dark theme (U14). The theme is a token-override layer, so axe over the rendered
+// screens is what proves the dark palette clears contrast — the same checks as the
+// light sweeps above, with data-theme="dark" set before first paint.
+const forceDark = (page: Page) => page.addInitScript(() => localStorage.setItem('m365-theme', 'dark'));
+
+test('dark theme: MSP rollup, roster and cross-client queue', async ({ page }) => {
+  // The MSP "choose a client" view exercises the surfaces that read tokens via
+  // inline light fallbacks (rollup cards, queue sev chips) plus the DB-size banner.
+  await forceDark(page);
+  await signIn(page, msp(null, { 'GET /api/health': { status: 'ok', sizeWarning: 'The database is nearing the 10 GB limit.' } }));
+  await page.goto('/');
+  await expect(page.locator('.queue-tbl tbody tr')).toHaveCount(1);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(await axeViolations(page)).toBe('');
+});
+
+test('dark theme: single-tenant overview', async ({ page }) => {
+  await forceDark(page);
+  await signIn(page, single());
+  await page.goto('/#/overview');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(await axeViolations(page, 'main')).toBe('');
+});
+
+test('dark theme: an open alert dialog', async ({ page }) => {
+  await forceDark(page);
+  await signIn(page, single());
+  await page.goto('/#/alertcenter');
+  await page.getByRole('button', { name: 'Open triggered alert Risky sign-ins spike' }).click();
+  await expect(page.getByRole('dialog', { name: 'Risky sign-ins spike' })).toBeVisible();
+  expect(await axeViolations(page, '[role="dialog"]')).toBe('');
+});
+
+test('theme toggle flips and persists the theme', async ({ page }) => {
+  await signIn(page, single());
+  await page.goto('/#/overview');
+  // No stored choice yet: the e2e browser defaults to a light scheme.
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  expect(await page.evaluate(() => localStorage.getItem('m365-theme'))).toBe('dark');
+
+  // The choice survives a reload (applied before first paint by display-prefs.js).
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('button', { name: 'Switch to light theme' })).toBeVisible();
+});

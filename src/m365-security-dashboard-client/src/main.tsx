@@ -5,7 +5,7 @@ import {
   Home, Users, Monitor, Mail, AlertTriangle, Bell, CheckSquare, Activity, Wifi,
   Package, ShieldCheck, BookOpen, MapPin, UserCheck, Settings, ChevronRight, ChevronLeft,
   Clock, RefreshCw, Rows2, Rows3, LogIn, LogOut, ShieldAlert, UserX, TrendingUp, Lightbulb, Lock,
-  Search as SearchIcon, Pause, Play, Globe, Building2, Sparkles, Workflow
+  Search as SearchIcon, Pause, Play, Globe, Building2, Sparkles, Workflow, Sun, Moon
 } from "lucide-react";
 import "./styles.css";
 
@@ -284,7 +284,13 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
     return () => { window.removeEventListener("popstate", sync); window.removeEventListener("hashchange", sync); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // TODO(design): dark mode removed in the light-only restyle — re-add when a dark theme is specced.
+  // Theme: an explicit choice ("light"/"dark") is stored and wins; with none stored
+  // we follow the operating system and keep tracking it until the user picks one.
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    const saved = localStorage.getItem("m365-theme");
+    if (saved === "light" || saved === "dark") return saved;
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  });
   const [compact, setCompact] = useState(() => localStorage.getItem("m365-density") === "compact");
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false); // false = expanded
@@ -309,6 +315,32 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
     document.documentElement.dataset.density = compact ? "compact" : "comfortable";
     localStorage.setItem("m365-density", compact ? "compact" : "comfortable");
   }, [compact]);
+
+  // Apply the theme to <html>. The inline bootstrap in index.html sets it before
+  // first paint on reload; this keeps it in step when the user toggles at runtime.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  // Follow the OS while the user has made no explicit choice. An explicit toggle
+  // writes m365-theme (see toggleTheme) and from then on wins over the OS.
+  useEffect(() => {
+    if (localStorage.getItem("m365-theme")) return;
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!mq) return;
+    const onChange = (e: MediaQueryListEvent) => {
+      if (!localStorage.getItem("m365-theme")) setTheme(e.matches ? "dark" : "light");
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const toggleTheme = useCallback(() => {
+    setTheme(t => {
+      const next = t === "dark" ? "light" : "dark";
+      localStorage.setItem("m365-theme", next);
+      return next;
+    });
+  }, []);
 
   // Allow pages to deep-link into one another (e.g. Alert Center → Identity by UPN)
   useEffect(() => registerNavHandler(({ page }) => setPage(page as NavPage)), []);
@@ -643,6 +675,12 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
             )}
             <button className="btn-icon" onClick={() => setRefreshKey(k => k + 1)} title="Refresh data" disabled={loading||running} aria-label="Refresh data">
               <RefreshCw size={15} className={loading?"spin":""}/>
+            </button>
+            <button className="theme-toggle" onClick={toggleTheme}
+              aria-pressed={theme === "dark"}
+              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+              title={theme === "dark" ? "Light theme" : "Dark theme"}>
+              {theme === "dark" ? <Sun size={15}/> : <Moon size={15}/>}
             </button>
             <button className="theme-toggle" onClick={() => setCompact(c => !c)}
               aria-pressed={compact}
