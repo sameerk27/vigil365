@@ -6,13 +6,23 @@ import * as path from 'node:path';
 /**
  * Baseline capture for the pixel-match work (docs/PIXEL_MATCH_PLAN.md). Renders each
  * page on the fake-auth stub server at the design's 1440×900 frame and writes a PNG
- * per page to screenshots/. Not an assertion test — a visual baseline. Pages without
- * stub data render their normal empty/error state, which still shows the shell and
- * page chrome; populate `api` below as each page is matched.
+ * per page to screenshots/. Pages without stub data render their normal empty/error
+ * state, which still shows the shell and page chrome; populate `api` below as each
+ * page is matched.
  *
- * Run: npx playwright test e2e/signed-in/screenshots.spec.ts --project signed-in
+ * This asserts nothing — it is a local visual-baseline tool, not a CI gate — so the
+ * tests are declared skipped unless VIGIL_SHOTS=1 is set. That keeps the harness out
+ * of the normal e2e run (CI included, where it would only add time) while staying one
+ * command away locally:
+ *
+ *   VIGIL_SHOTS=1 npx playwright test e2e/signed-in/screenshots.spec.ts --project signed-in
+ *
+ * It uses Playwright's own browser by default. In a container whose pre-installed
+ * Chromium differs from the build this Playwright expects, point VIGIL_SHOTS_CHROMIUM
+ * at a working binary; CI and a normal checkout leave it unset.
  */
 
+const ENABLED = process.env.VIGIL_SHOTS === '1';
 const OUT = path.resolve(process.cwd(), 'screenshots');
 
 // A 90-day Secure-Score-led snapshot series so the Trends charts have something to draw.
@@ -44,13 +54,18 @@ const PAGES: PageDef[] = [
 
 test.use({
   viewport: { width: 1440, height: 900 },
-  // The pre-installed Chromium (build 1243) differs from the browser build this
-  // Playwright wants; point at the stable symlink rather than re-downloading.
-  launchOptions: { executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] },
+  // Default to Playwright's own browser (as every other spec does). Only override
+  // when VIGIL_SHOTS_CHROMIUM names a binary — for a container whose pre-installed
+  // Chromium differs from the build this Playwright expects.
+  ...(process.env.VIGIL_SHOTS_CHROMIUM
+    ? { launchOptions: { executablePath: process.env.VIGIL_SHOTS_CHROMIUM, args: ['--no-sandbox'] } }
+    : {}),
 });
 
 for (const p of PAGES) {
-  test(`screenshot: ${p.id}`, async ({ page }) => {
+  // test.skip(title, body) declares the test as skipped without starting the browser,
+  // so an unset VIGIL_SHOTS launches nothing in CI.
+  (ENABLED ? test : test.skip)(`screenshot: ${p.id}`, async ({ page }) => {
     await signIn(page, { mode: 'Single', role: 'Admin', api: p.api });
     await page.goto(p.route);
     // Let charts and any async section settle before capturing.
