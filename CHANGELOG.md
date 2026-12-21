@@ -33,6 +33,12 @@ version lives in exactly two places — the API's `<Version>` and the client's
   The headline counts and the Defender, incident-trend and MITRE panels move below a "More
   detail" divider. (Bulk select-and-resolve and a numbered pager from the design are not
   included — the queue acts on one alert at a time and lists open work.)
+- **Identity rebuilt to the design.** The page now leads with the design board's four headline
+  figures — users, guests, privileged roles and stale accounts — above MFA registration and the
+  privileged-roles breakdown, with everything else (risky users and sign-ins, risk detections,
+  Defender for Identity, PIM, admin activity, sensor health, guest governance, stale accounts)
+  kept under a "More detail" divider. Every figure is live. (Per-role PIM status and the board's
+  "capable"/"passwordless" MFA bars are not shown — Vigil365 does not collect them.)
 - **Tenant Activity matched to the design.** The audit feed now follows the design board's
   column order (time, actor, action, target, result) and its result labels carry the full
   status vocabulary — success, blocked, partial and flagged each read in their own colour

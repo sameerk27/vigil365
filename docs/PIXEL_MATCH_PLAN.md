@@ -42,7 +42,7 @@ the live page already had elsewhere is moved up, not duplicated.
 | 4 | Rules & Notifications | `/#/alertcenter` | Rules & Notifications | **done** | Policies tab rebuilt to board 4-up KPI row + rules table; Channel/Scope columns & Notifications-24h/Channels KPIs omitted (not backed on this tab); verified |
 | 5 | Tenant Activity | `/#/activityfeed` | Tenant Activity | **done** | Feed table matched (board column order + richer Result chips); 4-up KPI row omitted (audit-events API returns no aggregates); verified |
 | 6 | Alert triage modal | (modal) | Alert triage drawer | **matched to data** | `AlertDetailModal` already surfaces every backed field; drawer's remediation actions / sign-in timeline / run provenance need write-back + data the model lacks — see log; flagged to user |
-| 7 | Identity | `/#/identity` | Identity | pending | |
+| 7 | Identity | `/#/identity` | Identity | **done** | KPI row → Users/Guests/Privileged/Stale; MFA + Privileged promoted to lead two-col; rest under "More detail"; per-role PIM status & guest-risky/capable/passwordless omitted (not collected); verified |
 | 8 | Sign-in Locations | `/#/signinmap` | Sign-in Locations | pending | |
 | 9 | Conditional Access | `/#/conditionalaccess` | Conditional Access | pending | |
 | 10 | Devices | `/#/devices` | Devices | pending | 3 residual inline styles |
@@ -190,6 +190,27 @@ deep link to the Microsoft portal.
 
 No code change: the modal already presents the data-backed content and nothing here can be
 added without new data or new (write) capability.
+
+### 7 — Identity (done)
+Rebuilt the top of `IdentityPage` to the board (`project/Identity.dc.html`): the KPI row is now
+**Users · Guests · Privileged roles · Stale accounts** (was MFA/Risky/Foreign/Guest), and the
+lead two-col is **MFA Registration Status | Privileged Roles** — the board's MFA-meters |
+Privileged layout. Every figure is live (Users = `mfa.total`, Guests = `guests.total`,
+Privileged = `privilegedRoles.totalPrivilegedUsers`, Stale = `staleAccounts.length`). A
+"More detail" divider now precedes the rest of the page (Risky Users, Risky Sign-ins, Risk
+Detections, MDI, PIM, Recent Admin, Sensor Health, Guest Governance, MFA Method Breakdown,
+Stale Accounts), all unchanged. The Guests and Stale tiles scroll to their sections below.
+
+**Divergences (not fabricated):** the board's **per-role PIM status** chip (OK / N without PIM
+/ N stale) is omitted — the privileged-roles payload carries role names, member counts and
+members, but **no per-role PIM governance state**; the kept Privileged Roles card shows role +
+member count + members instead (richer than the board's Role·Members·PIM table, minus the
+unbacked column). The board's MFA meters include **Capable** and **Passwordless** percentages
+that the identity payload does not collect (only registered/total/percentage and a per-method
+breakdown), so the kept MFA card shows the backed registered/missing/total; and the Guests
+tile's board sub "N risky" (no risky-guest field) is shown as the backed inactive-guest count.
+The former interactive MFA/Risky/Foreign quick-filter tiles are dropped (their sections remain
+under "More detail"). Verified: `tsc` clean, a11y e2e green (14 passed), screenshot matches.
 
 ### 17 — Trends & History (done)
 The page carried 26 raw `style={}` blocks plus two `React.CSSProperties` objects

@@ -59,14 +59,6 @@ export function IdentityPage({ identity, alerts, privilegedRoles, pimData, mdiAl
     return items;
   }, [identityAlerts, search, riskLevel, showResolved, q]);
 
-  // KPI tiles summarise tenant state, so they must not move when someone types
-  // in the page search or flips a filter — the headline count appearing to drop
-  // as you type reads as the product miscounting. Unresolved-only, matching how
-  // Overview counts, so the two pages agree.
-  const riskyUsersActive = useMemo(
-    () => identityAlerts.filter(a => a.alertType === "RiskyUser" && !a.isResolved).length,
-    [identityAlerts]);
-
   const filteredPim = useMemo(() => {
     let items = pimData?.activations ?? [];
     if (search) items = items.filter(a =>
@@ -129,19 +121,24 @@ export function IdentityPage({ identity, alerts, privilegedRoles, pimData, mdiAl
           <DetailField label="Last Updated" value={fmtFullTime(selectedDetection.lastUpdatedDateTime)} title={fmtDate(selectedDetection.lastUpdatedDateTime)}/>
         </DetailModal>
       )}
+      {/* Board "Identity" leads with Users · Guests · Privileged roles · Stale
+          accounts. Every figure is live; the board's "N risky" guest sub is not
+          collected, so Guests shows the inactive-guest count instead
+          (docs/PIXEL_MATCH_PLAN.md). The former MFA/Risky/Foreign quick-filter
+          tiles are dropped — those sections live under "More detail" below, and
+          the Guests/Stale tiles still scroll to them. */}
       <div className="kpi-row kpi-row-4">
-        <KpiTile icon={<Key size={18}/>} label="MFA COVERAGE" value={`${mfaPct}%`}
-          sub={`${identity?.mfa.registered??0} of ${identity?.mfa.total??0} users`} tone={pctTone(mfaPct,95,80)}
-          onClick={() => { setSearch("mfa"); }}/>
-        <KpiTile icon={<UserX size={18}/>} label="RISKY USERS" value={riskyUsersActive}
-          sub="Active risk detections" tone={riskyUsersActive===0?"good":riskyUsersActive<=3?"warning":"error"}
-          active={!showResolved} onClick={() => { setSearch(""); setRiskLevel(""); setShowResolved(false); }}/>
-        <KpiTile icon={<Globe size={18}/>} label="FOREIGN SIGN-INS" value={identity?.signIns.foreign??0}
-          sub="Last 7 days" tone={(identity?.signIns.foreign??0)===0?"good":"warning"}
-          onClick={() => { document.getElementById("foreign-signins-section")?.scrollIntoView({ behavior: "smooth" }); }}/>
-        <KpiTile icon={<Users size={18}/>} label="GUEST ACCOUNTS" value={identity?.guests.total??0}
-          sub="External users" tone={((identity?.guests.total??0)>20)?"warning":"good"}
+        <KpiTile label="Users" value={identity?.mfa.total ?? 0}
+          sub={`${mfaPct}% MFA registered`} tone="neutral"/>
+        <KpiTile label="Guests" value={identity?.guests.total ?? 0}
+          sub={(identity?.guests.inactive90d ?? 0) > 0 ? `${identity!.guests.inactive90d} inactive >90d` : "external users"}
+          tone={((identity?.guests.total ?? 0) > 20) ? "warning" : "good"}
           onClick={() => { document.getElementById("guest-governance-section")?.scrollIntoView({ behavior: "smooth" }); }}/>
+        <KpiTile label="Privileged roles" value={privilegedRoles?.totalPrivilegedUsers ?? 0}
+          sub="privileged users" tone={(privilegedRoles?.totalPrivilegedUsers ?? 0) > 0 ? "warning" : "good"}/>
+        <KpiTile label="Stale accounts" value={identity?.staleAccounts?.length ?? 0}
+          sub="no sign-in 90d" tone={(identity?.staleAccounts?.length ?? 0) > 0 ? "warning" : "good"}
+          onClick={() => { document.getElementById("stale-accounts-section")?.scrollIntoView({ behavior: "smooth" }); }}/>
       </div>
 
       <div className="sticky-filter-bar filters-bar">
@@ -185,7 +182,10 @@ export function IdentityPage({ identity, alerts, privilegedRoles, pimData, mdiAl
           onLoad={({search:s,riskLevel:r})=>{setSearch(s??"");setRiskLevel(r??"");}}/>
       </div>
 
-      {/* Row 1: MFA (left, primary) + Risky Users (right) */}
+      {/* Board top: MFA registration (left) + Privileged roles (right). The live
+          cards are richer than the board's meter list / Role·Members·PIM table but
+          carry the same data; per-role PIM status is not collected, so it is not
+          shown. Everything below the divider is kept under "More detail". */}
       <div className="two-col">
         <Card title="MFA Registration Status" badge={<Badge label={`${mfaPct}% covered · ${mfaMissing.length} missing`} tone={pctTone(mfaPct,95,80)}/>}>
           <div className="mfa-hero">
@@ -218,26 +218,42 @@ export function IdentityPage({ identity, alerts, privilegedRoles, pimData, mdiAl
           )}
         </Card>
 
-        <Card title="Risky Users" badge={<><Badge label={riskyUsers.length===0?"None":"Needs review"} tone={riskyUsers.length===0?"good":"error"}/><span className="card-count">{riskyUsers.length}</span></>}>
-          {riskyUsers.length===0
-            ?<EmptyState icon={<UserCheck size={28}/>} message="No risky users detected"/>
-            :(
-              <div className="alert-list">
-                {riskyUsers.slice(0,8).map((a,i)=>(
-                  <div key={i} className="al-item" onClick={()=>onAlertClick(a)}>
-                    <span className="sev-dot" style={{background:sevColor(a.severity)}}/>
-                    <div className="al-body">
-                      <div className="al-title">{a.userPrincipalName??a.title}</div>
-                      <div className="al-desc">{a.description}</div>
-                    </div>
-                    <Badge label={a.severity} tone={a.severity==="High"||a.severity==="Critical"?"error":"warning"}/>
-                  </div>
-                ))}
-              </div>
-            )
+        <Card title="Privileged Roles" badge={<Badge label={`${privilegedRoles?.totalPrivilegedUsers??0} privileged users`} tone={(privilegedRoles?.totalPrivilegedUsers??0)>0?"warning":"good"}/>}>
+          <SectionNotes notes={privilegedRoles?.notes}/>
+          {privilegedRoles?.error
+            ?<EmptyState icon={<ShieldAlert size={28}/>} message={`Could not load privileged roles: ${privilegedRoles.error}`}/>
+            :(privilegedRoles?.roles.length??0)===0
+              ?<EmptyState icon={<ShieldCheck size={28}/>} message="No high-privilege role members found"/>
+              :(
+                <div className="mini-list">
+                  {privilegedRoles!.roles.map((r,i)=>{
+                    const isGA = r.roleName==="Global Administrator";
+                    return (
+                      <div key={r.roleId??i} data-inline-style="inline-c804002a41">
+                        <div className="mini-row">
+                          <Lock size={12} color={isGA?"var(--status-error-icon)":"var(--color-faint)"}/>
+                          <span className="mr-user">{r.roleName}</span>
+                          {r.memberCount == null
+                            ? <Badge label="Members not read" tone="neutral"/>
+                            : <Badge label={`${r.memberCount} member${r.memberCount===1?"":"s"}`} tone={isGA&&r.memberCount>0?"error":r.memberCount>0?"warning":"neutral"}/>}
+                        </div>
+                        {r.members.slice(0,5).map((m,j)=>(
+                          <div key={j} className="mini-row" data-inline-style="inline-d3b4d121d3">
+                            <User size={11}/>
+                            <span className="mr-user">{m.userPrincipalName??m.displayName??"Unknown"}</span>
+                          </div>
+                        ))}
+                        {r.members.length>5&&<div className="more-link">+{r.members.length-5} more</div>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )
           }
         </Card>
       </div>
+
+      <div className="ov-more-hdr"><span>More detail</span></div>
 
       {/* Row 2: Risky Sign-ins + Risk Detections */}
       <div className="two-col">
@@ -378,39 +394,25 @@ export function IdentityPage({ identity, alerts, privilegedRoles, pimData, mdiAl
         </Card>
       </div>
 
-      {/* Row 4: Privileged Roles + Recent Admin Activity (informational, lower priority) */}
+      {/* Row 4: Risky Users + Recent Admin Activity (informational, lower priority) */}
       <div className="two-col">
-        <Card title="Privileged Roles" badge={<Badge label={`${privilegedRoles?.totalPrivilegedUsers??0} privileged users`} tone={(privilegedRoles?.totalPrivilegedUsers??0)>0?"warning":"good"}/>}>
-          <SectionNotes notes={privilegedRoles?.notes}/>
-          {privilegedRoles?.error
-            ?<EmptyState icon={<ShieldAlert size={28}/>} message={`Could not load privileged roles: ${privilegedRoles.error}`}/>
-            :(privilegedRoles?.roles.length??0)===0
-              ?<EmptyState icon={<ShieldCheck size={28}/>} message="No high-privilege role members found"/>
-              :(
-                <div className="mini-list">
-                  {privilegedRoles!.roles.map((r,i)=>{
-                    const isGA = r.roleName==="Global Administrator";
-                    return (
-                      <div key={r.roleId??i} data-inline-style="inline-c804002a41">
-                        <div className="mini-row">
-                          <Lock size={12} color={isGA?"var(--status-error-icon)":"var(--color-faint)"}/>
-                          <span className="mr-user">{r.roleName}</span>
-                          {r.memberCount == null
-                            ? <Badge label="Members not read" tone="neutral"/>
-                            : <Badge label={`${r.memberCount} member${r.memberCount===1?"":"s"}`} tone={isGA&&r.memberCount>0?"error":r.memberCount>0?"warning":"neutral"}/>}
-                        </div>
-                        {r.members.slice(0,5).map((m,j)=>(
-                          <div key={j} className="mini-row" data-inline-style="inline-d3b4d121d3">
-                            <User size={11}/>
-                            <span className="mr-user">{m.userPrincipalName??m.displayName??"Unknown"}</span>
-                          </div>
-                        ))}
-                        {r.members.length>5&&<div className="more-link">+{r.members.length-5} more</div>}
-                      </div>
-                    );
-                  })}
-                </div>
-              )
+        <Card title="Risky Users" badge={<><Badge label={riskyUsers.length===0?"None":"Needs review"} tone={riskyUsers.length===0?"good":"error"}/><span className="card-count">{riskyUsers.length}</span></>}>
+          {riskyUsers.length===0
+            ?<EmptyState icon={<UserCheck size={28}/>} message="No risky users detected"/>
+            :(
+              <div className="alert-list">
+                {riskyUsers.slice(0,8).map((a,i)=>(
+                  <div key={i} className="al-item" onClick={()=>onAlertClick(a)}>
+                    <span className="sev-dot" style={{background:sevColor(a.severity)}}/>
+                    <div className="al-body">
+                      <div className="al-title">{a.userPrincipalName??a.title}</div>
+                      <div className="al-desc">{a.description}</div>
+                    </div>
+                    <Badge label={a.severity} tone={a.severity==="High"||a.severity==="Critical"?"error":"warning"}/>
+                  </div>
+                ))}
+              </div>
+            )
           }
         </Card>
 
@@ -523,7 +525,7 @@ export function IdentityPage({ identity, alerts, privilegedRoles, pimData, mdiAl
       </div>
 
       {/* Row 6: Stale Internal Accounts */}
-      <div className="two-col">
+      <div className="two-col" id="stale-accounts-section">
         <Card title="Stale Internal Accounts" badge={<Badge label={`${identity?.staleAccounts?.length??0} accounts`} tone={(identity?.staleAccounts?.length??0)>0?"warning":"good"}/>}>
           {(!identity?.staleAccounts || identity.staleAccounts.length === 0) ? (
             <EmptyState icon={<UserCheck size={28}/>} message="No stale internal accounts found."/>

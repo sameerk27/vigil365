@@ -185,6 +185,37 @@ const activityApi = () => {
   return { 'GET /api/audit-events': { total: items.length, page: 1, pageSize: 50, items } };
 };
 
+// Identity — board leads with Users · Guests · Privileged roles · Stale, then
+// MFA registration + Privileged roles. Everything else sits under "More detail".
+const identityApi = () => {
+  const roles = [
+    { roleId: 'r1', roleName: 'Global Administrator', memberCount: 4, members: [{ userPrincipalName: 's.khan@contoso.test' }, { userPrincipalName: 'a.reeve@contoso.test' }] },
+    { roleId: 'r2', roleName: 'Privileged Role Administrator', memberCount: 2, members: [{ userPrincipalName: 'm.santos@contoso.test' }] },
+    { roleId: 'r3', roleName: 'Security Administrator', memberCount: 3, members: [{ userPrincipalName: 'k.wallace@contoso.test' }] },
+    { roleId: 'r4', roleName: 'Exchange Administrator', memberCount: 5, members: [{ userPrincipalName: 't.nguyen@contoso.test' }] },
+    { roleId: 'r5', roleName: 'User Administrator', memberCount: 6, members: [{ userPrincipalName: 'p.dubois@contoso.test' }] },
+  ];
+  const stale = Array.from({ length: 7 }, (_, i) => ({ upn: `former.user${i}@contoso.test`, displayName: `Former User ${i}`, daysSince: 95 + i * 12, lastSignIn: hoursAgo((95 + i * 12) * 24) }));
+  const mfaMissing = ['n.hughes', 'd.obrien', 'c.ferrari'].map((u, i) => ({
+    id: 900 + i, alertType: 'MfaStatus', service: 'EntraId', severity: 'Medium', title: `MFA not registered — ${u}`,
+    userPrincipalName: `${u}@contoso.test`, detectedAt: hoursAgo(i + 1), isResolved: false,
+  }));
+  return {
+    'GET /api/dashboard/identity': {
+      configured: true,
+      mfa: { registered: 1181, total: 1284, percentage: 92 },
+      guests: { total: 96, active: 55, inactive90d: 18, domains: [{ domain: 'partner.example', count: 40 }, { domain: 'vendor.example', count: 22 }] },
+      mfaMethods: [{ method: 'Authenticator app', count: 820, pct: 64 }, { method: 'FIDO2 key', count: 190, pct: 15 }, { method: 'Phone/SMS', count: 171, pct: 13 }],
+      staleAccounts: stale, riskyUsers: 3,
+      signIns: { total: 2940, failed: 61, risky: 7, foreign: 4 },
+      foreignSignIns: [{ title: 'Sign-in from Lagos, NG', userPrincipalName: 'j.okafor@contoso.test', detectedAt: hoursAgo(0.3) }],
+      recentAdminActivity: [{ activityDateTime: hoursAgo(1), activityDisplayName: 'Add member to role', initiatedByUser: 'a.reeve@contoso.test', result: 'success' }],
+    },
+    'GET /api/dashboard/privileged-roles': { configured: true, roles, totalPrivilegedUsers: 24 },
+    'GET /api/alerts': { items: mfaMissing, total: mfaMissing.length },
+  };
+};
+
 type PageDef = { id: string; route: string; mode?: 'Single' | 'Msp'; role?: 'Admin' | 'Analyst' | 'Viewer'; api?: Record<string, unknown | ((r: Route) => unknown)>; afterNav?: (page: import('@playwright/test').Page) => Promise<void> };
 
 // Loop-ready list — extend `api` per page as it is pixel-matched.
@@ -195,6 +226,7 @@ const PAGES: PageDef[] = [
   { id: 'alertcenter', route: '/#/alertcenter', api: alertCenterApi(),
     afterNav: async page => { await page.getByRole('tab', { name: 'Policies' }).click(); } },
   { id: 'activityfeed', route: '/#/activityfeed', api: activityApi() },
+  { id: 'identity', route: '/#/identity', api: identityApi() },
   { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries() } },
 ];
 
