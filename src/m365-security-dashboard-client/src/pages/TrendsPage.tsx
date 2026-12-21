@@ -20,13 +20,13 @@ type TrendSnapshot = {
 
 // ─── Metric Configuration ─────────────────────────────────────────────────────
 const METRICS = [
-  { key: "secureScorePct" as const, label: "Secure Score", unit: "%", color: "#3b82f6", icon: Shield, lowerIsBetter: false, isPct: true, description: "Microsoft Secure Score percentage — measures overall security configuration posture across Identity, Devices, Apps, and Data." },
-  { key: "riskyUsersCount" as const, label: "Risky Users", unit: "", color: "#ef4444", icon: Users, lowerIsBetter: true, isPct: false, description: "Users flagged by Azure AD Identity Protection with medium or high risk levels due to compromised credentials, leaked credentials, or anomalous sign-in patterns." },
-  { key: "nonCompliantDevicesCount" as const, label: "Non-Compliant Devices", unit: "", color: "#f59e0b", icon: Smartphone, lowerIsBetter: true, isPct: false, description: "Devices failing one or more Intune compliance policies (e.g., missing encryption, outdated OS, no PIN, jailbroken)." },
-  { key: "mfaCoveragePct" as const, label: "MFA Coverage", unit: "%", color: "#10b981", icon: CheckCircle, lowerIsBetter: false, isPct: true, description: "Percentage of enabled users registered for Multi-Factor Authentication. Target: ≥99% for all users." },
-  { key: "criticalAlertsCount" as const, label: "Critical Alerts", unit: "", color: "#dc2626", icon: ShieldAlert, lowerIsBetter: true, isPct: false, description: "Active unresolved security alerts with Critical severity from Microsoft 365 Defender, Azure AD, and Intune." },
-  { key: "highAlertsCount" as const, label: "High Alerts", unit: "", color: "#ea580c", icon: AlertTriangle, lowerIsBetter: true, isPct: false, description: "Active unresolved security alerts with High severity across all integrated Microsoft 365 security services." },
-  { key: "complianceIssuesCount" as const, label: "Compliance Issues", unit: "", color: "#8b5cf6", icon: FileText, lowerIsBetter: true, isPct: false, description: "DLP policy violations, Insider Risk alerts, and Microsoft Purview compliance findings requiring attention." },
+  { key: "secureScorePct" as const, label: "Secure Score", unit: "%", color: "var(--chart-secure)", icon: Shield, lowerIsBetter: false, isPct: true, description: "Microsoft Secure Score percentage — measures overall security configuration posture across Identity, Devices, Apps, and Data." },
+  { key: "riskyUsersCount" as const, label: "Risky Users", unit: "", color: "var(--chart-risk)", icon: Users, lowerIsBetter: true, isPct: false, description: "Users flagged by Azure AD Identity Protection with medium or high risk levels due to compromised credentials, leaked credentials, or anomalous sign-in patterns." },
+  { key: "nonCompliantDevicesCount" as const, label: "Non-Compliant Devices", unit: "", color: "var(--chart-device)", icon: Smartphone, lowerIsBetter: true, isPct: false, description: "Devices failing one or more Intune compliance policies (e.g., missing encryption, outdated OS, no PIN, jailbroken)." },
+  { key: "mfaCoveragePct" as const, label: "MFA Coverage", unit: "%", color: "var(--chart-mfa)", icon: CheckCircle, lowerIsBetter: false, isPct: true, description: "Percentage of enabled users registered for Multi-Factor Authentication. Target: ≥99% for all users." },
+  { key: "criticalAlertsCount" as const, label: "Critical Alerts", unit: "", color: "var(--chart-critical)", icon: ShieldAlert, lowerIsBetter: true, isPct: false, description: "Active unresolved security alerts with Critical severity from Microsoft 365 Defender, Azure AD, and Intune." },
+  { key: "highAlertsCount" as const, label: "High Alerts", unit: "", color: "var(--chart-high)", icon: AlertTriangle, lowerIsBetter: true, isPct: false, description: "Active unresolved security alerts with High severity across all integrated Microsoft 365 security services." },
+  { key: "complianceIssuesCount" as const, label: "Compliance Issues", unit: "", color: "var(--chart-compliance)", icon: FileText, lowerIsBetter: true, isPct: false, description: "DLP policy violations, Insider Risk alerts, and Microsoft Purview compliance findings requiring attention." },
 ] as const;
 
 const NOT_READ = "Not read";
@@ -188,13 +188,18 @@ export function TrendsPage() {
     const periodImproving = metric.lowerIsBetter ? periodDelta.diff <= 0 : periodDelta.diff >= 0;
     const ArrowIcon = diff > 0 ? TrendingUp : diff < 0 ? TrendingDown : Minus;
     const dirColor = diff === 0 ? "var(--color-muted)" : improving ? "var(--pill-good-fg)" : "var(--pill-err-fg)";
+    // Colour by meaning (better/worse), not raw sign — a fall in a lower-is-better
+    // metric still reads as good. Classes carry the hue so no inline style is needed.
+    const deltaCls = diff === 0 ? "trends-delta-flat" : improving ? "trends-delta-better" : "trends-delta-worse";
+    const periodCls = periodDelta.diff === 0 ? "trends-delta-flat" : periodImproving ? "trends-delta-better" : "trends-delta-worse";
 
     return (
       <div className="trends-kpi-card" title={metric.description}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+        <div className="trends-kpi-head">
           {/* Design signature: a dot mark carries the metric's colour instead
-              of an icon tile. metric.color is the per-metric chart hue. */}
-          <span className="trends-kpi-dot" style={{ background: metric.color }} aria-hidden="true" />
+              of an icon tile. The hue comes from the --chart-* palette, keyed by
+              the metric's data-metric attribute (CSP forbids an inline background). */}
+          <span className="trends-kpi-dot" data-metric={metric.key} aria-hidden="true" />
           <span data-inline-style="inline-7b438bee7b">{metric.label}</span>
         </div>
         <div data-inline-style="inline-228481f666">
@@ -202,7 +207,7 @@ export function TrendsPage() {
         </div>
         <div data-inline-style="inline-a93a24d0aa">
           <ArrowIcon size={14} color={dirColor} />
-          <span style={{ color: dirColor, fontWeight: 600 }}>
+          <span className={deltaCls}>
             {diff === 0 ? "No change" : `${diff > 0 ? "+" : ""}${metric.isPct ? diff.toFixed(1) : diff}`}
           </span>
           {/* Snapshots are one collection cycle apart (~15 min by default), so
@@ -212,8 +217,8 @@ export function TrendsPage() {
             vs last snapshot
           </span>
         </div>
-        <div style={{ marginTop: 4, fontSize: 11, color: "var(--color-muted)" }}>
-          <span style={{ color: periodImproving ? "var(--pill-good-fg)" : periodDelta.diff === 0 ? "var(--color-muted)" : "var(--pill-err-fg)", fontWeight: 600 }}>
+        <div className="trends-kpi-period">
+          <span className={periodCls}>
             {periodDelta.diff === 0 ? "Flat" : `${periodDelta.diff > 0 ? "+" : ""}${periodDelta.pctChange.toFixed(1)}%`}
           </span> over {timeRange}d
         </div>
@@ -228,16 +233,9 @@ export function TrendsPage() {
       critical: <ShieldAlert size={14} color="var(--sev-critical)" />,
       info: <Info size={14} color="var(--accent-light)" />,
     };
-    const bgMap: Record<string, string> = {
-      good: "var(--pill-good-bg)", warning: "var(--pill-warn-bg)",
-      critical: "var(--pill-err-bg)", info: "var(--pill-info-bg)",
-    };
-    const borderMap: Record<string, string> = {
-      good: "var(--pill-good-fg)", warning: "var(--sev-medium)", critical: "var(--sev-critical)", info: "var(--accent-light)",
-    };
     return (
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "10px 14px", background: bgMap[insight.type], borderLeft: `3px solid ${borderMap[insight.type]}`, borderRadius: "0 6px 6px 0", fontSize: 13, color: "var(--color-text)", lineHeight: 1.5 }}>
-        <span style={{ marginTop: 2, flexShrink: 0 }}>{iconMap[insight.type]}</span>
+      <div className={`trends-insight trends-insight--${insight.type}`}>
+        <span className="trends-insight-ico">{iconMap[insight.type]}</span>
         <span>{insight.text}</span>
       </div>
     );
@@ -268,12 +266,7 @@ export function TrendsPage() {
           <div data-inline-style="inline-b085e04e16">
             {[7, 30, 90].map(days => (
               <button key={days} onClick={() => setTimeRange(days)}
-                style={{
-                  padding: "6px 14px", borderRadius: 6, border: "none", fontSize: 12, fontWeight: 600, cursor: "pointer",
-                  background: timeRange === days ? "var(--color-primary)" : "transparent",
-                  color: timeRange === days ? "var(--text-on-dark)" : "var(--color-text)",
-                  transition: "all 0.2s"
-                }}>
+                className={`trends-range-btn${timeRange === days ? " is-active" : ""}`}>
                 {days}D
               </button>
             ))}
@@ -319,10 +312,10 @@ export function TrendsPage() {
       <div className="trends-chart-grid">
         {METRICS.slice(1).map(m => (
           <div key={m.key} className="trends-chart-card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 16px 0" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <div style={{ width: 8, height: 8, borderRadius: "50%", background: m.color }} />
-                <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text)" }}>{m.label}</span>
+            <div className="trends-chart-head">
+              <div className="trends-chart-labelwrap">
+                <div className="trends-chart-dot" data-metric={m.key} />
+                <span className="trends-chart-labeltxt">{m.label}</span>
               </div>
               <div data-inline-style="inline-360f4d7d08">
                 <span data-inline-style="inline-3c624a053a">
@@ -343,31 +336,31 @@ export function TrendsPage() {
       <h3 data-inline-style="inline-004b7689b0">
         <Info size={16} color="var(--color-primary)" /> Automated Insights
       </h3>
-      <div data-inline-style="inline-f754d9eb46">
+      <div className="trends-insights">
         {insights.map((insight, i) => <InsightRow key={i} insight={insight} />)}
       </div>
 
       {/* ─── Historical Data Table ─── */}
       <div className="no-print">
         <button onClick={() => setShowTable(!showTable)}
-          style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", background: "var(--color-raised)", border: "1px solid var(--color-border)", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: 600, color: "var(--color-text)", width: "100%", marginBottom: showTable ? 0 : 24 }}>
+          className={`trends-hist-toggle${showTable ? " is-open" : ""}`}>
           {showTable ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           Historical Data Table ({filteredSnapshots.length} records)
         </button>
       </div>
       {showTable && (
         <div data-inline-style="inline-94a4ef55d7">
-          <table data-inline-style="inline-f767132568">
+          <table className="trends-hist-tbl">
             <thead>
-              <tr style={{ background: "var(--color-raised)" }}>
-                <th scope="col" style={thStyle}>Date</th>
-                {METRICS.map(m => <th key={m.key} style={thStyle}>{m.label}</th>)}
+              <tr>
+                <th scope="col">Date</th>
+                {METRICS.map(m => <th key={m.key} scope="col">{m.label}</th>)}
               </tr>
             </thead>
             <tbody>
               {reversedSnapshots.map((s, i) => (
-                <tr key={s.id} style={{ background: i % 2 === 0 ? "transparent" : "var(--color-raised)" }}>
-                  <td style={tdStyle}>{fmtDate(s.capturedAt)}</td>
+                <tr key={s.id}>
+                  <td>{fmtDate(s.capturedAt)}</td>
                   {METRICS.map(m => {
                     const val = s[m.key] as number | null;
                     const prevRow = i < reversedSnapshots.length - 1 ? reversedSnapshots[i + 1] : null;
@@ -375,10 +368,10 @@ export function TrendsPage() {
                     const diff = val !== null && prevVal !== null ? val - prevVal : 0;
                     const improving = diff === 0 ? null : m.lowerIsBetter ? diff < 0 : diff > 0;
                     return (
-                      <td key={m.key} style={tdStyle}>
-                        <span style={{ fontWeight: 600 }}>{fmtMetric(val, m.isPct)}{val !== null && m.unit}</span>
+                      <td key={m.key}>
+                        <span className="trends-hist-val">{fmtMetric(val, m.isPct)}{val !== null && m.unit}</span>
                         {diff !== 0 && (
-                          <span style={{ marginLeft: 6, fontSize: 10, color: improving ? "var(--pill-good-fg)" : "var(--pill-err-fg)", fontWeight: 600 }}>
+                          <span className={`trends-hist-diff ${improving ? "is-better" : "is-worse"}`}>
                             {diff > 0 ? "▲" : "▼"}{m.isPct ? Math.abs(diff).toFixed(1) : Math.abs(diff)}
                           </span>
                         )}
@@ -395,19 +388,19 @@ export function TrendsPage() {
       {/* ─── Print-only data table (always included in PDF) ─── */}
       <div className="print-only" data-inline-style="inline-6e22c58a7a">
         <h3 data-inline-style="inline-cb5894d92d">Historical Data</h3>
-        <table data-inline-style="inline-5f1b134668">
+        <table className="trends-print-tbl">
           <thead>
             <tr>
-              <th scope="col" style={{ ...thStyle, fontSize: 10, padding: "4px 6px" }}>Date</th>
-              {METRICS.map(m => <th key={m.key} style={{ ...thStyle, fontSize: 10, padding: "4px 6px" }}>{m.label}</th>)}
+              <th scope="col">Date</th>
+              {METRICS.map(m => <th key={m.key} scope="col">{m.label}</th>)}
             </tr>
           </thead>
           <tbody>
-            {reversedSnapshots.slice(0, 30).map((s, i) => (
-              <tr key={s.id} style={{ background: i % 2 === 0 ? "transparent" : "var(--bg-subtle)" }}>
-                <td style={{ ...tdStyle, fontSize: 10, padding: "3px 6px" }}>{fmtDate(s.capturedAt)}</td>
+            {reversedSnapshots.slice(0, 30).map((s) => (
+              <tr key={s.id}>
+                <td>{fmtDate(s.capturedAt)}</td>
                 {METRICS.map(m => (
-                  <td key={m.key} style={{ ...tdStyle, fontSize: 10, padding: "3px 6px" }}>
+                  <td key={m.key}>
                     {fmtMetric(s[m.key] as number | null, m.isPct)}{s[m.key] !== null && m.unit}
                   </td>
                 ))}
@@ -419,7 +412,3 @@ export function TrendsPage() {
     </div>
   );
 }
-
-const thStyle: React.CSSProperties = { textAlign: "left", padding: "8px 12px", borderBottom: "1px solid var(--color-border)", fontSize: 11, fontWeight: 600, color: "var(--color-muted)", whiteSpace: "nowrap" };
-// All-mono history table per the design — numeric columns read as a data grid.
-const tdStyle: React.CSSProperties = { padding: "6px 12px", borderBottom: "1px solid var(--color-border)", whiteSpace: "nowrap", color: "var(--color-text)", fontFamily: "var(--font-mono)", fontSize: 11.5 };

@@ -17,6 +17,11 @@
   /* Severity ramp (single-value marks) */
   --sev-critical: #e11d48;   --sev-high: #ea580c;   --sev-medium: #d97706;
   --sev-low: #2563eb;   --sev-info: #94a3b8;
+  /* Chart series palette — distinct, on-brand hues for the Trends line charts.
+     Each metric's dot (CSS background) and line (SVG stroke) take the same token. */
+  --chart-secure: var(--accent-light);  --chart-risk: #e11d48;       --chart-device: var(--sev-medium);
+  --chart-mfa: var(--meter-good);        --chart-critical: #be123c;   --chart-high: var(--sev-high);
+  --chart-compliance: #7c3aed;
   /* Status pills */
   --pill-neutral-fg:#475569; --pill-neutral-bg:#f8fafc; --pill-neutral-bd:#e2e8f0;
   --pill-good-fg:#15803d;    --pill-good-bg:#f0fdf4;    --pill-good-bd:#bbf7d0;
@@ -1896,7 +1901,7 @@ button.countdown-chip:hover { color: var(--color-text); }
 .trends-kpi-card {
   background: var(--color-card);
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--r-tile);
   padding: 16px;
   transition: box-shadow 0.2s, transform 0.15s;
   cursor: default;
@@ -1917,7 +1922,7 @@ button.countdown-chip:hover { color: var(--color-text); }
 .trends-chart-card {
   background: var(--color-card);
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   overflow: hidden;
   transition: box-shadow 0.2s;
 }
@@ -1943,6 +1948,80 @@ button.countdown-chip:hover { color: var(--color-text); }
   border-color: var(--color-primary);
   color: var(--color-primary);
 }
+
+/* ── Trends internals, hoisted from inline styles ─────────────────────────────
+   Trends was the last page still styled with inline style={} attributes, which
+   do not apply under the production CSP (style-src 'self'). These classes carry
+   the same visuals through the stylesheet, on the design tokens. */
+.trends-kpi-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.trends-kpi-period { margin-top: 4px; font-size: var(--fs-xs); color: var(--text-muted); }
+/* Delta direction — by meaning (better/worse), not raw sign, so a fall in a
+   lower-is-better metric still reads as good. */
+.trends-delta-better { color: var(--pill-good-fg); font-weight: 600; }
+.trends-delta-worse  { color: var(--pill-err-fg);  font-weight: 600; }
+.trends-delta-flat   { color: var(--text-muted);   font-weight: 600; }
+
+/* Per-metric hue for the dot marks, from the --chart-* palette; the chart line
+   takes the same hue via an SVG stroke attribute (both allowed under the CSP). */
+.trends-kpi-dot[data-metric="secureScorePct"],
+.trends-chart-dot[data-metric="secureScorePct"] { background: var(--chart-secure); }
+.trends-kpi-dot[data-metric="riskyUsersCount"],
+.trends-chart-dot[data-metric="riskyUsersCount"] { background: var(--chart-risk); }
+.trends-kpi-dot[data-metric="nonCompliantDevicesCount"],
+.trends-chart-dot[data-metric="nonCompliantDevicesCount"] { background: var(--chart-device); }
+.trends-kpi-dot[data-metric="mfaCoveragePct"],
+.trends-chart-dot[data-metric="mfaCoveragePct"] { background: var(--chart-mfa); }
+.trends-kpi-dot[data-metric="criticalAlertsCount"],
+.trends-chart-dot[data-metric="criticalAlertsCount"] { background: var(--chart-critical); }
+.trends-kpi-dot[data-metric="highAlertsCount"],
+.trends-chart-dot[data-metric="highAlertsCount"] { background: var(--chart-high); }
+.trends-kpi-dot[data-metric="complianceIssuesCount"],
+.trends-chart-dot[data-metric="complianceIssuesCount"] { background: var(--chart-compliance); }
+
+/* Automated-insight rows — tone-tinted, left-rule by severity. */
+.trends-insights { display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px; }
+.trends-insight { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px;
+  border-left: 3px solid var(--text-muted); border-radius: 0 var(--r-control) var(--r-control) 0;
+  font-size: var(--fs-base); color: var(--text); line-height: 1.5; }
+.trends-insight-ico { margin-top: 2px; flex-shrink: 0; display: inline-flex; }
+.trends-insight--good     { background: var(--pill-good-bg); border-left-color: var(--pill-good-fg); }
+.trends-insight--warning  { background: var(--pill-warn-bg); border-left-color: var(--sev-medium); }
+.trends-insight--critical { background: var(--pill-err-bg);  border-left-color: var(--sev-critical); }
+.trends-insight--info     { background: var(--pill-info-bg); border-left-color: var(--accent-light); }
+
+/* Time-range segmented control. */
+.trends-range-btn { padding: 6px 14px; border-radius: var(--r-control); border: none;
+  font-size: var(--fs-sm); font-weight: 600; cursor: pointer; background: transparent;
+  color: var(--text); transition: background .15s, color .15s; }
+.trends-range-btn.is-active { background: var(--accent); color: var(--text-on-dark); }
+
+/* Chart-card header. */
+.trends-chart-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px 0; }
+.trends-chart-labelwrap { display: flex; align-items: center; gap: 8px; }
+.trends-chart-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.trends-chart-labeltxt { font-size: var(--fs-base); font-weight: 600; color: var(--text); }
+
+/* History table — zebra data grid; print variant is denser. */
+.trends-hist-toggle { display: flex; align-items: center; gap: 8px; padding: 10px 16px;
+  background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--r-control);
+  cursor: pointer; font-size: var(--fs-base); font-weight: 600; color: var(--text);
+  width: 100%; margin-bottom: 24px; }
+.trends-hist-toggle.is-open { margin-bottom: 0; }
+.trends-hist-tbl, .trends-print-tbl { width: 100%; border-collapse: collapse; }
+.trends-hist-tbl th, .trends-print-tbl th { text-align: left; padding: var(--pad-th);
+  border-bottom: 1px solid var(--border); font-size: var(--fs-xs); font-weight: 600;
+  color: var(--text-muted); white-space: nowrap; }
+.trends-hist-tbl td, .trends-print-tbl td { padding: var(--pad-td); border-bottom: 1px solid var(--border);
+  white-space: nowrap; color: var(--text); font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums; font-size: var(--fs-sm); }
+.trends-hist-tbl thead tr { background: var(--bg-subtle); }
+.trends-hist-tbl tbody tr:nth-child(even) { background: var(--bg-subtle); }
+.trends-hist-val { font-weight: 600; }
+.trends-hist-diff { margin-left: 6px; font-size: var(--fs-2xs); font-weight: 600; }
+.trends-hist-diff.is-better { color: var(--pill-good-fg); }
+.trends-hist-diff.is-worse  { color: var(--pill-err-fg); }
+.trends-print-tbl th, .trends-print-tbl td { font-size: var(--fs-2xs); padding: 4px 6px; }
+.trends-print-tbl tbody tr:nth-child(even) { background: var(--bg-subtle); }
 
 /* ─── Print / PDF Styles ─────────────────────────────────────────────── */
 .print-only { display: none !important; }
