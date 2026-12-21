@@ -77,6 +77,9 @@ version lives in exactly two places — the API's `<Version>` and the client's
   collection times, and the database driver's own error message, which can name the server and
   login. Signed-in users still see the detail, and the database error is now logged rather than
   returned.
+- **Build-time dependencies patched.** `vite` 6.4.5 → 6.4.6 (fixes the dev-server RCE advisory
+  GHSA-p4f5-76q4-ffq7) and `semver` 6.3.1 → 6.3.2 (fixes the ReDoS advisory GHSA-rfgr-cjwv-66j6).
+  Both are patch bumps within the existing version ranges; the shipped application is unchanged.
 
 ### Upgrade notes
 - **Installed with the Setup wizard:** run the new Setup. It carries its own runtime, so
