@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
-import { Monitor, XCircle, Clock, ShieldAlert, Search, Laptop, CheckCircle, Eye, ShieldCheck } from "lucide-react";
+import { ShieldAlert, Search, Laptop, CheckCircle, Eye, ShieldCheck } from "lucide-react";
 import { DevicesData, SecurityAlert, MdeVulnerabilitiesData, MdeAlert } from "../services/types";
 import { pctTone, fmtDate, relTime } from "../services/utils";
 import { consumeNavSeed, crossNavigate } from "../services/api";
-import { KpiTile, Card, Badge, EmptyState, MiniBarChart, InfoRow, CircleGauge, ExportDropdown, SectHdr, rowActivation, SeverityFilter, DefenderAlertModal, AlertRow, SeverityStatRow, SectionNotes } from "../components/SharedComponents";
+import { KpiTile, Card, Badge, EmptyState, MiniBarChart, InfoRow, ProgressBar, ExportDropdown, SectHdr, rowActivation, SeverityFilter, DefenderAlertModal, AlertRow, SeverityStatRow, SectionNotes } from "../components/SharedComponents";
 
 export function DevicesPage({ devices, alerts, mdeVulnerabilities, onAlertClick }:
   { devices: DevicesData|null; alerts: SecurityAlert[]; mdeVulnerabilities: MdeVulnerabilitiesData|null; onAlertClick:(a:SecurityAlert)=>void }) {
@@ -78,8 +78,17 @@ export function DevicesPage({ devices, alerts, mdeVulnerabilities, onAlertClick 
   const devComplPct = devices?.compliancePct ?? 0;
   const devKnown = !!devices && devTotal > 0 && devices.compliancePct != null;
 
+  const platforms = useMemo(() => {
+    const sums = new Map<string, number>();
+    (devices?.osBuckets ?? []).forEach(b => sums.set(b.os, (sums.get(b.os) ?? 0) + b.count));
+    const total = [...sums.values()].reduce((n, c) => n + c, 0);
+    return [...sums].map(([os, count]) => ({ os, count, share: Math.round(count / total * 100) }))
+      .sort((x, y) => y.count - x.count);
+  }, [devices]);
+
   const complianceData = [
-    { label:"Compliant", value: devTotal>0?Math.max(0,devTotal-(devices?.nonCompliant??0)):0, color:"var(--status-good-icon)" },
+    // Left out when the total is unknown: a zero here would read as "none compliant".
+    ...(devKnown ? [{ label:"Compliant", value: Math.max(0,devTotal-(devices?.nonCompliant??0)), color:"var(--status-good-icon)" }] : []),
     { label:"Non-Compliant", value: devices?.nonCompliant??0, color:"var(--status-error-icon)" },
     { label:"Not Checked In", value: devices?.notCheckedIn??0, color:"var(--status-warn-icon)" },
   ];
@@ -88,67 +97,76 @@ export function DevicesPage({ devices, alerts, mdeVulnerabilities, onAlertClick 
     <div className="page">
       {selectedMde && <DefenderAlertModal alert={selectedMde} onClose={() => setSelectedMde(null)}/>}
       <div className="kpi-row kpi-row-4">
-        <KpiTile icon={<Monitor size={18}/>} label="COMPLIANCE RATE" value={devKnown ? `${devComplPct}%` : "—"}
-          sub={!devices ? "Run collection to load" : devices.totalDevices == null ? "Device total could not be read" : devTotal>0 ? `${devTotal} total devices` : "No devices enrolled"}
-          tone={devKnown ? pctTone(devComplPct) : "neutral"} onClick={() => scrollTo(ncRef)}/>
-        <KpiTile icon={<XCircle size={18}/>} label="NON-COMPLIANT" value={devices?.nonCompliant??0}
-          sub="Require immediate action" tone={(devices?.nonCompliant??0)===0?"good":(devices?.nonCompliant??0)<=3?"warning":"error"}
+        <KpiTile label="Managed devices" value={devices?.totalDevices ?? "—"}
+          sub={!devices ? "Run collection to load" : devices.totalDevices == null ? "Device total could not be read" : devTotal>0 ? "Enrolled in Intune" : "No devices enrolled"}/>
+        <KpiTile label="Compliant" value={devKnown ? <>{devComplPct}%<ProgressBar pct={devComplPct}/></> : "—"}
+          sub={devKnown ? `${Math.max(0, devTotal-(devices?.nonCompliant??0))} of ${devTotal} devices` : "Compliance rate not known"}
+          tone={devKnown ? pctTone(devComplPct) : "neutral"}/>
+        <KpiTile label="Non-compliant" value={devices?.nonCompliant??"—"}
+          sub="Failing an Intune policy" tone={!devices?"neutral":devices.nonCompliant===0?"good":devices.nonCompliant<=3?"warning":"error"}
           onClick={() => { setNcSearch(""); setNcSev(""); scrollTo(ncRef); }}/>
-        <KpiTile icon={<Clock size={18}/>} label="NOT CHECKED IN" value={devices?.notCheckedIn??0}
-          sub={`>${7} days inactive`} tone={(devices?.notCheckedIn??0)===0?"good":"warning"}
+        <KpiTile label="Not checked in" value={devices?.notCheckedIn??"—"}
+          sub="No sync for over 7 days" tone={!devices?"neutral":devices.notCheckedIn===0?"good":"warning"}
           onClick={() => { setStaleSearch(""); scrollTo(staleRef); }}/>
-        <KpiTile icon={<ShieldAlert size={18}/>} label="TOTAL ALERTS" value={deviceAlerts.length}
-          sub="Active Intune alerts" tone={deviceAlerts.length===0?"good":deviceAlerts.length<=5?"warning":"error"}
-          onClick={() => { setNcSearch(""); setStaleSearch(""); scrollTo(ncRef); }}/>
       </div>
 
-      {/* Compliance Overview — full-width summary at top */}
-      <Card title="Compliance Overview" badge={<Badge label={devKnown ? `${devComplPct}%` : "—"} tone={devKnown ? pctTone(devComplPct) : "neutral"}/>}>
-        <SectionNotes notes={devices?.notes}/>
-        <div className="compliance-hero">
-          {devKnown || devices?.totalDevices === 0
-            ? <CircleGauge pct={devComplPct} size={100} color={devKnown ? undefined : "var(--color-muted)"}/>
-            : null}
-          <div data-inline-style="inline-126244f135">
-            <MiniBarChart items={complianceData}/>
-          </div>
-        </div>
-        <div className="info-rows" data-inline-style="inline-f2fecb34dc">
-          <InfoRow label="Last Sync Window" value="7 days"/>
-          <InfoRow label="Policy Engine" value="Microsoft Intune"/>
-          <InfoRow label="Total Managed" value={devTotal>0?devTotal:"Unknown"}/>
-        </div>
-      </Card>
+      {/* A partial Graph read leaves both cards below short, so the note sits above them. */}
+      <SectionNotes notes={devices?.notes}/>
+      <div className="two-col">
+        <Card title="By platform"
+          action={platforms.length>0 ? <ExportDropdown rows={platforms.map(p=>({ Platform:p.os, Devices:p.count, SharePercent:p.share }))} filename="devices-by-platform.csv"/> : undefined}>
+          {platforms.length === 0 ? (
+            <EmptyState icon={<Laptop size={28}/>} message="No platform data available."/>
+          ) : (
+            <div className="tbl-wrap">
+              <table className="data-tbl data-tbl-compact">
+                <thead><tr><th scope="col">Platform</th><th scope="col" className="ta-right">Devices</th><th scope="col" className="ta-right">Share</th></tr></thead>
+                <tbody>
+                  {platforms.map(p => (
+                    <tr key={p.os}>
+                      <td>{p.os}</td>
+                      <td className="ta-right">{p.count}</td>
+                      <td className="ta-right">{p.share}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
 
-      {/* OS Distribution */}
-      <Card title="OS Distribution" badge={<Badge label={devices?.osBuckets ? `${devices.osBuckets.length} versions` : "0"} tone="neutral"/>}>
+        <Card title="Compliance overview" badge={<Badge label={devKnown ? `${devComplPct}%` : "—"} tone={devKnown ? pctTone(devComplPct) : "neutral"}/>}>
+          <MiniBarChart items={complianceData}/>
+          <div className="info-rows" data-inline-style="inline-f2fecb34dc">
+            <InfoRow label="Open Intune alerts" value={deviceAlerts.length}/>
+            <InfoRow label="Sync window" value="7 days"/>
+            <InfoRow label="Policy engine" value="Microsoft Intune"/>
+          </div>
+        </Card>
+      </div>
+
+      <div className="ov-more-hdr"><span>More detail</span></div>
+
+      {/* OS versions */}
+      <Card title="OS versions" badge={<Badge label={devices?.osBuckets ? `${devices.osBuckets.length} versions` : "0"} tone="neutral"/>}>
         {!devices?.osBuckets || devices.osBuckets.length === 0 ? (
           <EmptyState icon={<Laptop size={28}/>} message="No OS distribution data available."/>
         ) : (
-          <>
-            {(() => {
-               const familySums: Record<string, number> = {};
-               devices.osBuckets.forEach(b => { familySums[b.os] = (familySums[b.os] ?? 0) + b.count; });
-               const families = Object.keys(familySums).map(f => ({ label: f, value: familySums[f], color: f === 'Windows' ? 'var(--color-primary)' : f === 'macOS' ? 'var(--color-faint)' : f === 'iOS' ? 'var(--color-text)' : f === 'Android' ? 'var(--status-good-icon)' : 'var(--status-warn-icon)' })).sort((a,b)=>b.value-a.value);
-               return <MiniBarChart items={families} />;
-            })()}
-            <div className="mini-list" style={{ marginTop: 16 }}>
-              <SectHdr>BY VERSION</SectHdr>
+            <div className="mini-list">
               <table className="data-tbl">
-                <thead><tr><th scope="col">OS</th><th scope="col">Version</th><th scope="col" style={{textAlign: 'right'}}>Count</th></tr></thead>
+                <thead><tr><th scope="col">OS</th><th scope="col">Version</th><th scope="col" className="ta-right">Count</th></tr></thead>
                 <tbody>
                   {devices.osBuckets.slice(0, 10).map((b, i) => (
                     <tr key={i}>
                       <td>{b.os}</td>
                       <td>{b.version}</td>
-                      <td style={{textAlign: 'right'}}>{b.count}</td>
+                      <td className="ta-right">{b.count}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
               {devices.osBuckets.length > 10 && <div className="more-link">{devices.osBuckets.length - 10} more versions</div>}
             </div>
-          </>
         )}
       </Card>
 

@@ -254,6 +254,34 @@ const conditionalAccessApi = () => {
   };
 };
 
+// Devices — four KPIs over By platform | Compliance overview.
+const devicesApi = () => ({
+  'GET /api/dashboard/devices': {
+    nonCompliant: 146, notCheckedIn: 64, totalDevices: 1042, compliancePct: 86, nonCompliantDevices: [], notes: [],
+    osBuckets: [
+      { os: 'Windows', version: '10.0.26100', count: 512 }, { os: 'Windows', version: '10.0.22631', count: 206 },
+      { os: 'iOS', version: '18.5', count: 164 }, { os: 'macOS', version: '15.5', count: 98 }, { os: 'Android', version: '15', count: 62 },
+    ],
+  },
+});
+
+// Email — four KPIs, alerts by category | by day, then most targeted recipients.
+const emailApi = () => {
+  const rows: [string, string, string, number][] = [
+    ['Phishing message delivered then removed', 'Phishing', 'finance@contoso.test', 0.2], ['Suspicious link clicked', 'Phishing', 'finance@contoso.test', 26],
+    ['Credential phishing campaign', 'Phishing', 'j.okafor@contoso.test', 0.7], ['Malware in attachment', 'Malware', 'payroll@contoso.test', 50],
+    ['Impersonation of a senior user', 'InitialAccess', 'ceo@contoso.test', 75],
+  ];
+  const alerts = rows.map(([title, category, userPrincipalName, h], i) => ({ id: `mdo${i}`, title, category, userPrincipalName, severity: i % 2 ? 'medium' : 'high', status: 'new', createdDateTime: hoursAgo(h) }));
+  return {
+    'GET /api/dashboard/email-protection': {
+      configured: true, total: 5, byCategory: { Phishing: 3, Malware: 1, InitialAccess: 1 }, bySeverity: { high: 3, medium: 2 }, alerts,
+      topTargetedUsers: [{ user: 'finance@contoso.test', count: 2 }, { user: 'j.okafor@contoso.test', count: 1 }, { user: 'payroll@contoso.test', count: 1 }, { user: 'ceo@contoso.test', count: 1 }],
+      trend: [75, 50, 26, 1].map((h, i) => ({ date: hoursAgo(h).slice(0, 10), value: [1, 1, 1, 2][i] })),
+    },
+  };
+};
+
 type PageDef = { id: string; route: string; mode?: 'Single' | 'Msp'; role?: 'Admin' | 'Analyst' | 'Viewer'; api?: Record<string, unknown | ((r: Route) => unknown)>; afterNav?: (page: import('@playwright/test').Page) => Promise<void> };
 
 // Loop-ready list — extend `api` per page as it is pixel-matched.
@@ -267,6 +295,8 @@ const PAGES: PageDef[] = [
   { id: 'identity', route: '/#/identity', api: identityApi() },
   { id: 'signinmap', route: '/#/signinmap', api: signinApi() },
   { id: 'conditionalaccess', route: '/#/conditionalaccess', api: conditionalAccessApi() },
+  { id: 'devices', route: '/#/devices', api: devicesApi() },
+  { id: 'email', route: '/#/email', api: emailApi() },
   { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries() } },
 ];
 

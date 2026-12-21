@@ -45,8 +45,8 @@ the live page already had elsewhere is moved up, not duplicated.
 | 7 | Identity | `/#/identity` | Identity | **done** | KPI row → Users/Guests/Privileged/Stale; MFA + Privileged promoted to lead two-col; rest under "More detail"; per-role PIM status & guest-risky/capable/passwordless omitted (not collected); verified |
 | 8 | Sign-in Locations | `/#/signinmap` | Sign-in Locations | **done** | Two-col location cards lead (board has no KPI strip); KPIs moved under "More detail"; geographic map & Normal/Risky/Review assessment omitted (no coordinates / risk signal); verified |
 | 9 | Conditional Access | `/#/conditionalaccess` | Conditional Access | **done** | KPI row → Policies/Report-only/Enabled/Coverage-gaps (gaps derived live); policies table already matched; "Legacy auth blocked" KPI omitted (no client-app-type signal); verified |
-| 10 | Devices | `/#/devices` | Devices | pending | 3 residual inline styles |
-| 11 | Email | `/#/email` | Email | pending | |
+| 10 | Devices | `/#/devices` | Devices | **done** | KPI row + By platform lead; "Not encrypted" KPI, per-platform compliance and the "Compliance issues" breakdown omitted (not collected); inline styles removed; verified |
+| 11 | Email | `/#/email` | Email | **done** | KPI row, alerts by category and Most targeted recipients lead; message volumes and SPF/DKIM/DMARC card omitted (not collected); inline styles removed; verified |
 | 12 | Copilot | `/#/copilot` | Copilot | pending | already on `ui/` |
 | 13 | Power Platform | `/#/powerplatform` | Power Platform | pending | already on `ui/` |
 | 14 | Compliance | `/#/compliance` | Compliance | pending | |
@@ -242,6 +242,41 @@ be read reliably; the backed **Enabled** count stands in that slot. The board's 
 **note** ("3 gaps: …") is represented by the Control Coverage Analysis card, which lists each
 recommended control and how many enabled policies enforce it, rather than a hand-written
 sentence. Verified: `tsc` clean, screenshot matches the board.
+
+### 10 — Devices (done)
+The board (`project/Devices.dc.html`) is a KPI row (Managed devices · Compliant · Non-compliant ·
+Not encrypted) above By platform | Compliance issues. The page now leads with **Managed devices**,
+**Compliant** (with the board's progress bar), **Non-compliant** and **Not checked in**, then
+**By platform** (OS versions added up per platform) beside the existing **Compliance overview**.
+OS versions, the device lists and Defender for Endpoint alerts sit under "More detail".
+
+**Divergences (not fabricated):** `/api/dashboard/devices` reads only `operatingSystem` and
+`osVersion` per device, so **Not encrypted**, the per-platform **Compliant %** and **Status**
+columns, and the **Compliance issues** breakdown (encryption, no policy, OS out of date,
+jailbroken, 90-day stale) are omitted. **Not checked in** (7 days) takes the fourth tile and each
+platform's **Share** of the fleet takes the missing columns. The old Total alerts tile is now a
+row in Compliance overview. Backing the board fully would need more fields on the managed-device
+read (`isEncrypted`, `complianceState`, `jailBroken`, `lastSyncDateTime`): a server change, and
+the field names are assumed, not checked against a live tenant.
+
+### 11 — Email (done)
+The board (`project/Email.dc.html`) is a KPI row (Messages 24h · Malware blocked · Phish blocked ·
+In quarantine), Threats blocked | Authentication & protection, then Most targeted recipients. The
+page now leads with **Defender alerts**, **Malware detections**, **Mail flow issues** and
+**In quarantine**, then **Threat alerts by category** beside **by day**, then **Most targeted
+recipients** (user, alerts, last alert). Quarantine, mail flow, malware and Defender alert lists
+sit under "More detail".
+
+**Divergences (not fabricated):** Vigil365 reads Defender *alerts*, not message counts, so
+**Messages 24h** and the **blocked** totals are omitted and the cards say "alerts". The
+**Authentication & protection** card (SPF, DKIM, DMARC, Safe Links, Safe Attachments) is omitted
+because none of it is collected; the by-day chart takes its place. The **Dept** column is omitted
+because an alert does not carry one.
+
+**Found while verifying 10 and 11:** `.data-tbl` has a 680px minimum width, which pushed the last
+column out of view in half-width cards, and long filter bars were clipped in the same cards.
+Sign-in Locations (8) had both. Fixed with `.data-tbl-compact` and wrapping card headers in
+`.two-col`.
 
 ### 17 — Trends & History (done)
 The page carried 26 raw `style={}` blocks plus two `React.CSSProperties` objects

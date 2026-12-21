@@ -427,6 +427,9 @@ select, input { font: inherit; }
 /* h2 for semantics (screen-reader landmarks), styled like the original span */
 .card-title { font-size: var(--fs-card-title); font-weight: 600; color: var(--color-text); margin: 0; line-height: 1.4; }
 .card-head-right { display: flex; align-items: center; gap: 6px; }
+/* A half-width card cannot fit a full filter bar on one line; without wrapping, Export is clipped. */
+.two-col .card-head { flex-wrap: wrap; gap: 8px 12px; }
+.two-col .card-head-right, .two-col .card-head-right > div { flex-wrap: wrap; }
 
 /* ── Policy pack import summary ───────────────────────────────────────────── */
 .pack-result {
@@ -944,6 +947,8 @@ tr.clickable:focus-visible,
 .tbl-wrap { overflow-x: auto; }
 
 .data-tbl { width: 100%; border-collapse: collapse; min-width: 680px; font-size: var(--fs-base); }
+/* Few-column tables in a half-width card: the 680px floor would push the last column out of view. */
+.data-tbl.data-tbl-compact { min-width: 0; }
 .data-tbl th {
   padding: var(--head-py) var(--row-px); text-align: left;
   font-size: var(--fs-2xs); font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
@@ -1383,7 +1388,7 @@ tr.clickable:focus-visible,
 /* ── Counts ──────────────────────────────────────────────────────────────── */
 .list-count { font-size: var(--fs-xs); color: var(--color-muted); margin-bottom: 6px; }
 .tbl-count  { font-size: var(--fs-xs); color: var(--color-faint); margin-top: 8px; text-align: right; }
-.ta-right   { text-align: right; }
+.ta-right, .data-tbl th.ta-right { text-align: right; }
 
 /* ── Sortable column headers ─────────────────────────────────────────────── */
 .data-tbl th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }

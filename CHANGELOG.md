@@ -33,6 +33,16 @@ version lives in exactly two places — the API's `<Version>` and the client's
   The headline counts and the Defender, incident-trend and MITRE panels move below a "More
   detail" divider. (Bulk select-and-resolve and a numbered pager from the design are not
   included — the queue acts on one alert at a time and lists open work.)
+- **Email rebuilt to the design.** The page now leads with Defender alerts, malware detections,
+  mail flow issues and quarantine, then threat alerts by category and by day, then the most
+  targeted recipients with their last alert and a CSV export. The detailed lists are kept under a
+  "More detail" divider. (The board's message volumes, blocked totals and SPF/DKIM/DMARC card are
+  not shown because Vigil365 does not collect them.)
+- **Devices rebuilt to the design.** The page now leads with managed devices, compliant,
+  non-compliant and not checked in, then devices by platform (with CSV export) beside the
+  compliance overview. OS versions, device lists and Defender for Endpoint alerts are kept under
+  "More detail". (The board's encryption figure, per-platform compliance and compliance-issue
+  breakdown are not shown because Vigil365 does not collect them.)
 - **Conditional Access rebuilt to the design.** The headline figures now read Policies,
   Report-only, Enabled and Coverage gaps — the last counting the recommended controls (MFA,
   compliant device, approved app) that no enabled policy enforces — above the policies table.
@@ -77,6 +87,11 @@ version lives in exactly two places — the API's `<Version>` and the client's
   history table reads as a zebra data grid. No change to the figures, exports or behaviour.
 
 ### Fixed
+- **Sign-in Locations no longer cuts off its controls.** Export, Clear and saved filters on the
+  recent activity card, and the Failures column by country, ran past the edge of their cards.
+- **Email: selecting a targeted user now shows their alerts.** The search did not look at the
+  recipient, so it usually found nothing. The page also now says when Defender data is missing or
+  incomplete.
 - The source compiles on every .NET SDK feature band. Two calls built with the 8.0.1xx SDK
   (as packaged by Linux distributions) failed with "the call is ambiguous".
 - **Graph reads ride out brief Microsoft outages.** A read that gets 503 or 504 is now retried

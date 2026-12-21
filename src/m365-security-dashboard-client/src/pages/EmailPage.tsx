@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { Inbox, ShieldAlert, Archive, Send, XCircle, ShieldCheck, Search, Flag } from "lucide-react";
 import { SecurityAlert, EmailProtectionData, EmailProtectionAlert } from "../services/types";
-import { fmtDate, fmtFullTime, defenderAlertUrl } from "../services/utils";
+import { fmtDate, fmtFullTime, relTime, defenderAlertUrl } from "../services/utils";
 import { consumeNavSeed } from "../services/api";
-import { DetailModal, DetailField, KpiTile, Card, Badge, EmptyState, ExportDropdown, SectHdr, SeverityFilter, LineChart, AlertRow } from "../components/SharedComponents";
+import { DetailModal, DetailField, KpiTile, Card, Badge, EmptyState, ExportDropdown, SectHdr, SeverityFilter, LineChart, AlertRow, MiniBarChart, SectionNotes, rowActivation } from "../components/SharedComponents";
 
 export function EmailPage({ alerts, emailProtection, onAlertClick }:
   { alerts: SecurityAlert[]; emailProtection: EmailProtectionData|null; onAlertClick:(a:SecurityAlert)=>void }) {
@@ -40,9 +40,25 @@ export function EmailPage({ alerts, emailProtection, onAlertClick }:
     let items = emailProtection?.alerts ?? [];
     if (sevFilter) items = items.filter(a=>a.severity.toLowerCase()===sevFilter);
     if (catFilter) items = items.filter(a=>a.category===catFilter);
-    if (search) { const q=search.toLowerCase(); items=items.filter(a=>(a.title??'').toLowerCase().includes(q)||(a.description??'').toLowerCase().includes(q)); }
+    if (search) { const q=search.toLowerCase(); items=items.filter(a=>(a.title??'').toLowerCase().includes(q)||(a.description??'').toLowerCase().includes(q)||(a.userPrincipalName??'').toLowerCase().includes(q)); }
     return items;
   }, [emailProtection, sevFilter, catFilter, search]);
+
+  const mdoReady = !!emailProtection?.configured && !emailProtection.error;
+  const mdoUnavailable = emailProtection?.error ?? "No Defender for Office 365 data yet. Run a collection to load it.";
+  const categories = Object.entries(emailProtection?.byCategory ?? {}).sort((a,b)=>b[1]-a[1]);
+
+  const targeted = useMemo(() => (emailProtection?.topTargetedUsers ?? []).map(u => ({
+    ...u,
+    last: (emailProtection?.alerts ?? [])
+      .filter(a => a.userPrincipalName?.toLowerCase() === u.user.toLowerCase())
+      .reduce<string|undefined>((max, a) => a.createdDateTime && (!max || a.createdDateTime > max) ? a.createdDateTime : max, undefined),
+  })), [emailProtection]);
+
+  const showAlertsFor = (user: string) => {
+    setSearch(user); setSevFilter(""); setCatFilter("");
+    document.getElementById("email-mdo-card")?.scrollIntoView({ behavior: "smooth" });
+  };
 
   return (
     <div className="page">
@@ -64,21 +80,59 @@ export function EmailPage({ alerts, emailProtection, onAlertClick }:
         </DetailModal>
       )}
       <div className="kpi-row kpi-row-4">
-        <KpiTile label="Malware Detections" value={malware.length}
-          sub="Email-borne malware caught by Defender" tone={malware.length===0?"good":"error"}
-          onClick={() => document.getElementById("email-malware-card")?.scrollIntoView({ behavior: "smooth" })}/>
-        <KpiTile label="Quarantined Messages" value={quarantined.length}
-          sub="Held for review by Exchange protection" tone={quarantined.length===0?"good":quarantined.length<=5?"warning":"error"}
-          onClick={() => document.getElementById("email-quarantine-card")?.scrollIntoView({ behavior: "smooth" })}/>
-        <KpiTile label="Mail Flow Issues" value={mailFlow.length}
-          sub="Active delivery disruptions" tone={mailFlow.length===0?"good":"error"}
-          onClick={() => document.getElementById("email-mailflow-card")?.scrollIntoView({ behavior: "smooth" })}/>
-        <KpiTile label="MDO Alerts" value={(emailProtection?.configured&&!emailProtection.error)?emailProtection.total:"—"}
+        <KpiTile label="Defender alerts" value={mdoReady?emailProtection.total:"—"}
           sub={emailProtection?.error?"Needs SecurityAlert.Read.All":"Defender for Office 365 detections"}
-          tone={(emailProtection?.total??0)>0?"warning":"good"}
+          tone={!mdoReady?"neutral":emailProtection.total>0?"warning":"good"}
           needsPerm={!!emailProtection?.error}
           onClick={() => document.getElementById("email-mdo-card")?.scrollIntoView({ behavior: "smooth" })}/>
+        <KpiTile label="Malware detections" value={malware.length}
+          sub="Open malware alerts from Defender" tone={malware.length===0?"good":"error"}
+          onClick={() => document.getElementById("email-malware-card")?.scrollIntoView({ behavior: "smooth" })}/>
+        <KpiTile label="Mail flow issues" value={mailFlow.length}
+          sub="Active delivery disruptions" tone={mailFlow.length===0?"good":"error"}
+          onClick={() => document.getElementById("email-mailflow-card")?.scrollIntoView({ behavior: "smooth" })}/>
+        <KpiTile label="In quarantine" value={quarantined.length}
+          sub="Held for review by Exchange protection" tone={quarantined.length===0?"good":quarantined.length<=5?"warning":"error"}
+          onClick={() => document.getElementById("email-quarantine-card")?.scrollIntoView({ behavior: "smooth" })}/>
       </div>
+
+      <SectionNotes notes={emailProtection?.notes}/>
+      <div className="two-col">
+        <Card title="Threat alerts by category">
+          {categories.length === 0
+            ? <EmptyState icon={<ShieldCheck size={28}/>} message={mdoReady ? "No Defender for Office 365 alerts" : mdoUnavailable}/>
+            : <MiniBarChart items={categories.map(([label, value]) => ({ label, value, color:"var(--status-warn-icon)" }))}/>}
+        </Card>
+        <Card title="Threat alerts by day">
+          {emailProtection?.trend && emailProtection.trend.length > 0
+            ? <div><LineChart data={emailProtection.trend} color="var(--status-error-icon)"/></div>
+            : <EmptyState icon={<ShieldCheck size={28}/>} message={mdoReady ? "No recent threat trend data" : mdoUnavailable}/>}
+        </Card>
+      </div>
+
+      <Card title="Most targeted recipients"
+        action={targeted.length>0 ? <ExportDropdown rows={targeted.map(u=>({ User:u.user, Alerts:u.count, LastAlert:u.last??"" }))} filename="most-targeted-recipients.csv"/> : undefined}>
+        {targeted.length === 0
+          ? <EmptyState icon={<ShieldCheck size={28}/>} message={mdoReady ? "No targeted users identified" : mdoUnavailable}/>
+          : (
+            <div className="tbl-wrap">
+              <table className="data-tbl">
+                <thead><tr><th scope="col">Targeted user</th><th scope="col" className="ta-right">Alerts</th><th scope="col" className="ta-right">Last alert</th></tr></thead>
+                <tbody>
+                  {targeted.map(u => (
+                    <tr key={u.user} className="tbl-row-click" {...rowActivation(()=>showAlertsFor(u.user), `Show alerts for ${u.user}`)}>
+                      <td><div className="al-title trunc" title={u.user}>{u.user}</div></td>
+                      <td className="ta-right">{u.count}</td>
+                      <td className="ta-right al-date" title={fmtDate(u.last)}>{relTime(u.last) || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+      </Card>
+
+      <div className="ov-more-hdr"><span>More detail</span></div>
 
       <div className="two-col" id="email-quarantine-card">
         <Card title="Quarantined Messages" badge={<Badge label={`${quarantined.length} held`} tone={quarantined.length>0?"warning":"good"}/>}>
@@ -138,37 +192,6 @@ export function EmailPage({ alerts, emailProtection, onAlertClick }:
             ))}
           </div>
         </Card>
-      )}
-
-      {emailProtection?.configured && !emailProtection?.error && (emailProtection.topTargetedUsers || emailProtection.trend) && (
-        <div className="two-col">
-          <Card title="Threat Trend (7d)" badge={<Badge label="MDO" tone="neutral"/>}>
-            {emailProtection.trend && emailProtection.trend.length > 0 ? (
-              <LineChart data={emailProtection.trend} color="var(--status-error-icon)" />
-            ) : (
-              <EmptyState icon={<ShieldCheck size={28}/>} message="No recent threat trend data" />
-            )}
-          </Card>
-          <Card title="Top Targeted Users" badge={<Badge label={emailProtection.topTargetedUsers?.length.toString() ?? "0"} tone="neutral"/>}>
-            {emailProtection.topTargetedUsers && emailProtection.topTargetedUsers.length > 0 ? (
-              <div className="mini-list">
-                <table className="data-tbl">
-                  <thead><tr><th scope="col">User</th><th scope="col" style={{textAlign: 'right'}}>Alerts</th></tr></thead>
-                  <tbody>
-                    {emailProtection.topTargetedUsers.map((u, i) => (
-                      <tr key={i} className="tbl-row-click" onClick={() => setSearch(u.user)}>
-                        <td><div className="trunc" title={u.user} style={{maxWidth: '200px'}}>{u.user}</div></td>
-                        <td style={{textAlign: 'right'}}><Badge label={u.count.toString()} tone="warning" /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <EmptyState icon={<ShieldCheck size={28}/>} message="No targeted users identified" />
-            )}
-          </Card>
-        </div>
       )}
 
       <Card title="MDO Protection Alerts" id="email-mdo-card"

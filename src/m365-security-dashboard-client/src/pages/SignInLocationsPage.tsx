@@ -68,7 +68,7 @@ export function SignInLocationsPage({ data }: { data: SignInLocationsData|null }
                     label:c.country??"Unknown", value:c.count, color:c.failures>2?"var(--sev-critical)":"var(--accent-light)"
                   }))}/>
                   <div className="tbl-wrap" data-inline-style="inline-f2fecb34dc">
-                    <table className="data-tbl">
+                    <table className="data-tbl data-tbl-compact">
                       <thead><tr><th scope="col">Country</th><th scope="col">Sign-ins</th><th scope="col">Failures</th></tr></thead>
                       <tbody>
                         {data.byCountry.map((c,i)=>(
