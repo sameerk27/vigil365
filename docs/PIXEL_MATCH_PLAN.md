@@ -9,13 +9,17 @@ pages already match; this catalogue records the real divergences and their fixes
 - Baseline: `e2e/signed-in/screenshots.spec.ts` renders each page on the fake-auth
   stub server (1440×900) and writes a PNG per page.
 - Compare each PNG to its board; log divergences below; fix in `styles.css`
-  (classes / `[data-inline-style]` rules — **never** raw `style={}`, CSP blocks it)
-  and the page JSX, keeping all data wiring. Re-screenshot; tick the row.
+  (classes / `[data-inline-style]` rules — **never** raw `style={}`; styling stays in
+  the stylesheet, per the no-inline-styles convention below) and the page JSX, keeping
+  all data wiring. Re-screenshot; tick the row.
 
 ## Constraints
 
-- CSP is `style-src 'self'` (Program.cs → SecurityHeaders): inline `style=` does not
-  apply in production. All styling lives in `styles.css`.
+- No raw inline styles. The project is removing them (`docs/MATURITY_PLAN.md` #25) so all
+  styling lives in `styles.css` under the strict `style-src 'self'` CSP (`SecurityHeaders`).
+  Note: that CSP blocks a literal `style="…"` attribute, but React's `style={{…}}` prop is
+  applied via the CSSOM and is *not* blocked — so this is a consistency/maintainability
+  convention, not a fix for broken production rendering. Verified in-browser 2026-12-21.
 - Live data stays live; no fabricated data. A board block with no backing API field is
   dropped or shown as the real empty/partial state.
 - Keep each page's `*.test.tsx` green and `tsc --noEmit` clean.
@@ -52,12 +56,11 @@ pages already match; this catalogue records the real divergences and their fixes
 
 ### 17 — Trends & History (done)
 The page carried 26 raw `style={}` blocks plus two `React.CSSProperties` objects
-(`thStyle`, `tdStyle`) that do not apply under the production CSP, so the page rendered
-unstyled in prod. Fixed: every inline style is now a `.trends-*` class in `styles.css`;
+(`thStyle`, `tdStyle`) — the last page off the project's no-inline-styles convention
+(MATURITY_PLAN #25). Fixed: every inline style is now a `.trends-*` class in `styles.css`;
 the 7 metric hues come from a `--chart-*` token palette in `:root` (dots keyed by
-`data-metric`, chart lines via the SVG `stroke` attribute, both CSP-safe); KPI/chart
-card radii moved to `--r-tile`/`--r-card`. All behaviour, text, data, exports and the
-print layout are unchanged. Verified: `tsc` clean, `TrendsPage` test green, dev
-screenshot matches the pre-change baseline (now also correct under the prod CSP),
-and zero raw `style={` remain in the file. No board block needed data the snapshot
-API lacks, so nothing was fabricated.
+`data-metric`, chart lines via the SVG `stroke` attribute); KPI/chart card radii moved
+to `--r-tile`/`--r-card`. All behaviour, text, data, exports and the print layout are
+unchanged. Verified: `tsc` clean, `TrendsPage` test green, dev screenshot matches the
+pre-change baseline, and zero raw `style={` remain in the file. No board block needed
+data the snapshot API lacks, so nothing was fabricated.

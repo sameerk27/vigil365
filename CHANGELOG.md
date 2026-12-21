@@ -19,12 +19,11 @@ version lives in exactly two places — the API's `<Version>` and the client's
   SDK, and CI uses the same file.
 - **The Docker image no longer runs as root.** It runs as the base image's unprivileged
   `app` user, and its dependencies install with `npm ci` from the lock file.
-- **Trends & History moved onto the design system.** It was the last page still styled with
-  inline `style` attributes, which the production content-security-policy (`style-src 'self'`)
-  strips — so its metric tiles, charts, insight rows and history table rendered unstyled once
-  deployed. Every inline style is now a stylesheet class; the seven metric hues come from a
-  shared `--chart-*` token palette; the history table reads as a zebra data grid. No change to
-  the figures, exports or behaviour.
+- **Trends & History moved onto the design system.** It was the last page still carrying raw
+  inline `style` attributes, which the project is removing so styling lives entirely in the
+  stylesheet under the strict `style-src 'self'` content-security-policy. Every inline style is
+  now a stylesheet class; the seven metric hues come from a shared `--chart-*` token palette; the
+  history table reads as a zebra data grid. No change to the figures, exports or behaviour.
 
 ### Fixed
 - The source compiles on every .NET SDK feature band. Two calls built with the 8.0.1xx SDK
