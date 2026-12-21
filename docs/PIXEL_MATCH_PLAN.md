@@ -43,7 +43,7 @@ the live page already had elsewhere is moved up, not duplicated.
 | 5 | Tenant Activity | `/#/activityfeed` | Tenant Activity | **done** | Feed table matched (board column order + richer Result chips); 4-up KPI row omitted (audit-events API returns no aggregates); verified |
 | 6 | Alert triage modal | (modal) | Alert triage drawer | **matched to data** | `AlertDetailModal` already surfaces every backed field; drawer's remediation actions / sign-in timeline / run provenance need write-back + data the model lacks — see log; flagged to user |
 | 7 | Identity | `/#/identity` | Identity | **done** | KPI row → Users/Guests/Privileged/Stale; MFA + Privileged promoted to lead two-col; rest under "More detail"; per-role PIM status & guest-risky/capable/passwordless omitted (not collected); verified |
-| 8 | Sign-in Locations | `/#/signinmap` | Sign-in Locations | pending | |
+| 8 | Sign-in Locations | `/#/signinmap` | Sign-in Locations | **done** | Two-col location cards lead (board has no KPI strip); KPIs moved under "More detail"; geographic map & Normal/Risky/Review assessment omitted (no coordinates / risk signal); verified |
 | 9 | Conditional Access | `/#/conditionalaccess` | Conditional Access | pending | |
 | 10 | Devices | `/#/devices` | Devices | pending | 3 residual inline styles |
 | 11 | Email | `/#/email` | Email | pending | |
@@ -211,6 +211,21 @@ breakdown), so the kept MFA card shows the backed registered/missing/total; and 
 tile's board sub "N risky" (no risky-guest field) is shown as the backed inactive-guest count.
 The former interactive MFA/Risky/Foreign quick-filter tiles are dropped (their sections remain
 under "More detail"). Verified: `tsc` clean, a11y e2e green (14 passed), screenshot matches.
+
+### 8 — Sign-in Locations (done)
+The board (`project/SignInLocations.dc.html`) leads straight into a two-col — a geographic
+**sign-in map** and a **By location** table (Country · City · Sign-ins · Assessment) — with no
+KPI strip. `SignInLocationsPage` led with a four-tile KPI row above its by-country card and
+recent-activity feed. To match the board's shape the two-col now leads and the KPI row
+(Countries / Total / Failed / Unique apps) moves under a "More detail" divider.
+
+**Divergences (not fabricated):** the board's left card is a plotted **world map**;
+`SignInLocationsData` carries country names and counts but **no per-sign-in coordinates**, so
+the backed by-country distribution (bar + table) stands in rather than a map with invented
+positions. The board's **Assessment** column (Normal / Risky / Review) needs a per-location
+risk signal that a sign-in record does not carry (only `success`), so it is omitted; the kept
+table shows the real failure count per country, and the recent-activity feed shows success/
+failed per event. Verified: `tsc` clean, screenshot matches the board's layout.
 
 ### 17 — Trends & History (done)
 The page carried 26 raw `style={}` blocks plus two `React.CSSProperties` objects

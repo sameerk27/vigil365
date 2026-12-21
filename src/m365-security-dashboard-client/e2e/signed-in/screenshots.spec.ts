@@ -216,6 +216,28 @@ const identityApi = () => {
   };
 };
 
+// Sign-in Locations — board leads with the location cards; the backed by-country
+// distribution + recent activity stand in for its geographic map / assessment.
+const signinApi = () => {
+  const by = [
+    { country: 'United Kingdom', count: 1840, failures: 4 },
+    { country: 'United States', count: 212, failures: 9 },
+    { country: 'India', count: 148, failures: 1 },
+    { country: 'Germany', count: 96, failures: 0 },
+    { country: 'Nigeria', count: 3, failures: 2 },
+  ];
+  const cities: Record<string, string> = { 'United Kingdom': 'London', 'United States': 'New York', India: 'Pune', Germany: 'Berlin', Nigeria: 'Lagos' };
+  const recent = by.flatMap((c, i) => [
+    { upn: `user${i}@contoso.test`, app: 'Office 365', created: hoursAgo(i + 0.5), city: cities[c.country], country: c.country, success: true },
+    ...(c.failures > 0 ? [{ upn: `svc${i}@contoso.test`, app: 'Exchange', created: hoursAgo(i + 1), city: cities[c.country], country: c.country, success: false }] : []),
+  ]);
+  return {
+    'GET /api/dashboard/signin-locations': {
+      configured: true, total: 2299, countries: 26, failures: 16, byCountry: by, recent,
+    },
+  };
+};
+
 type PageDef = { id: string; route: string; mode?: 'Single' | 'Msp'; role?: 'Admin' | 'Analyst' | 'Viewer'; api?: Record<string, unknown | ((r: Route) => unknown)>; afterNav?: (page: import('@playwright/test').Page) => Promise<void> };
 
 // Loop-ready list — extend `api` per page as it is pixel-matched.
@@ -227,6 +249,7 @@ const PAGES: PageDef[] = [
     afterNav: async page => { await page.getByRole('tab', { name: 'Policies' }).click(); } },
   { id: 'activityfeed', route: '/#/activityfeed', api: activityApi() },
   { id: 'identity', route: '/#/identity', api: identityApi() },
+  { id: 'signinmap', route: '/#/signinmap', api: signinApi() },
   { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries() } },
 ];
 

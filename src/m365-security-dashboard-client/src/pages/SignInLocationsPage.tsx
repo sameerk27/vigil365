@@ -50,18 +50,13 @@ export function SignInLocationsPage({ data }: { data: SignInLocationsData|null }
           <DetailField label="Date/Time" value={selectedSignIn.created ? `${relTime(selectedSignIn.created)} (${fmtDate(selectedSignIn.created)})` : undefined} title={fmtDate(selectedSignIn.created)}/>
         </DetailModal>
       )}
-      <div className="kpi-row kpi-row-4">
-        <KpiTile icon={<MapPin size={18}/>} label="COUNTRIES DETECTED" value={data?.countries??"—"}
-          sub="In the last 100 sign-ins" tone={(data?.countries??0)>5?"warning":"good"}/>
-        <KpiTile icon={<LogIn size={18}/>} label="TOTAL SIGN-INS" value={data?.total??"—"}
-          sub="Most recent 100 events — not a tenant total" tone="neutral"/>
-        <KpiTile icon={<XCircle size={18}/>} label="FAILED SIGN-INS" value={data?.failures??"—"}
-          sub="Within the last 100 sign-ins" tone={(data?.failures??0)>5?"error":(data?.failures??0)>0?"warning":"good"}
-          active={resultFilter==="failure"} onClick={()=>{setSignInSearch("");setCountryFilter("");setResultFilter(resultFilter==="failure"?"":"failure");}}/>
-        <KpiTile icon={<Globe size={18}/>} label="UNIQUE APPS" value={data?([...new Set(data.recent.map(s=>s.app).filter(Boolean))].length):"—"}
-          sub="In the last 100 sign-ins" tone="info"/>
-      </div>
-
+      {/* Board "Sign-in Locations" leads with the location cards and carries no
+          KPI strip, so the two-col leads here and the headline counts move under
+          "More detail". The board's left card is a geographic world map and its
+          "By location" table has a Normal/Risky/Review assessment; neither is
+          backed (no per-sign-in coordinates, no risk signal on a sign-in), so the
+          backed by-country distribution and recent activity stand in their place
+          (docs/PIXEL_MATCH_PLAN.md). */}
       <div className="two-col">
         <Card title="Sign-ins by Country" badge={<Badge label={`${data?.byCountry.length??0} countries`} tone="neutral"/>}>
           {!data?.configured
@@ -141,6 +136,20 @@ export function SignInLocationsPage({ data }: { data: SignInLocationsData|null }
                 </>
           }
         </Card>
+      </div>
+
+      <div className="ov-more-hdr"><span>More detail</span></div>
+
+      <div className="kpi-row kpi-row-4">
+        <KpiTile icon={<MapPin size={18}/>} label="COUNTRIES DETECTED" value={data?.countries??"—"}
+          sub="In the last 100 sign-ins" tone={(data?.countries??0)>5?"warning":"good"}/>
+        <KpiTile icon={<LogIn size={18}/>} label="TOTAL SIGN-INS" value={data?.total??"—"}
+          sub="Most recent 100 events — not a tenant total" tone="neutral"/>
+        <KpiTile icon={<XCircle size={18}/>} label="FAILED SIGN-INS" value={data?.failures??"—"}
+          sub="Within the last 100 sign-ins" tone={(data?.failures??0)>5?"error":(data?.failures??0)>0?"warning":"good"}
+          active={resultFilter==="failure"} onClick={()=>{setSignInSearch("");setCountryFilter("");setResultFilter(resultFilter==="failure"?"":"failure");}}/>
+        <KpiTile icon={<Globe size={18}/>} label="UNIQUE APPS" value={data?([...new Set(data.recent.map(s=>s.app).filter(Boolean))].length):"—"}
+          sub="In the last 100 sign-ins" tone="info"/>
       </div>
     </div>
   );

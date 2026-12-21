@@ -33,6 +33,11 @@ version lives in exactly two places — the API's `<Version>` and the client's
   The headline counts and the Defender, incident-trend and MITRE panels move below a "More
   detail" divider. (Bulk select-and-resolve and a numbered pager from the design are not
   included — the queue acts on one alert at a time and lists open work.)
+- **Sign-in Locations follows the design layout.** The by-country and recent-activity cards now
+  lead the page, matching the board, with the headline counts moved under a "More detail"
+  divider. (The board's world map and its per-location risk assessment are not shown — Vigil365
+  collects sign-in counts by country, not map coordinates or a per-location risk score — so the
+  by-country distribution and real failure counts stand in their place.)
 - **Identity rebuilt to the design.** The page now leads with the design board's four headline
   figures — users, guests, privileged roles and stale accounts — above MFA registration and the
   privileged-roles breakdown, with everything else (risky users and sign-ins, risk detections,
