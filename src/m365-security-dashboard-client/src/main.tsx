@@ -613,7 +613,7 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
               <PageHelp page={page}/>
             </div>
             <p className="hdr-sub">
-              Vigil365 · M365 Security Operations · Updated{" "}
+              <span className="hdr-brand">Vigil365 · M365 Security Operations · </span>Updated{" "}
               <span title={fmtUtc(lastRefresh.toISOString())}>
                 {isUtcMode() ? lastRefresh.toLocaleTimeString("en-US", { timeZone: "UTC" }) : lastRefresh.toLocaleTimeString("en-US")}
               </span>
@@ -632,7 +632,7 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
               <SearchIcon size={13}/><span>Search</span><kbd>Ctrl K</kbd>
             </button>
             {overview?.lastRun&&(
-              <Badge label={`Last run: ${fmtDate(overview.lastRun.completedAt??overview.lastRun.startedAt)}`} tone="neutral"/>
+              <span className="hdr-lastrun"><Badge label={`Last run: ${fmtDate(overview.lastRun.completedAt??overview.lastRun.startedAt)}`} tone="neutral"/></span>
             )}
             {/* POST /api/collector/run is RequireAnalyst: Analysts may run it too. */}
             {auth.canMutate && (
@@ -745,7 +745,7 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
             {page==="users"&&<UserManagementPage/>}
             {page==="clients"&&isMspMode()&&<ClientsPage/>}
             {page==="clients"&&!isMspMode()&&<div className="page"><EmptyState message="Clients is only in the MSP edition. This install looks after one organisation."/></div>}
-            {page==="setup"&&<SetupPage/>}
+            {page==="setup"&&<SetupPage overview={overview}/>}
           </>
         )}
         </main>

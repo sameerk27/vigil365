@@ -22,7 +22,9 @@ const SCOPES = [
  * through the API. In MSP mode a token can be restricted to one client — such
  * a token can never read another client's data (MSP_V12_PLAN.md U7).
  */
-export function ApiTokensCard() {
+const isActive = (t: ApiTokenInfo) => !t.revokedAt && !(t.expiresAt && new Date(t.expiresAt) < new Date());
+
+export function ApiTokensCard({ onActiveCount }: { /** null = the list couldn't be read. */ onActiveCount?: (n: number | null) => void }) {
   const [tokens, setTokens] = useState<ApiTokenInfo[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [clients, setClients] = useState<ClientTenant[]>([]);
@@ -44,6 +46,7 @@ export function ApiTokensCard() {
     if (msp) { const r = await tenantApi.list(); setClients(r.ok ? r.value.filter(t => t.isActive) : []); }
   }, [msp]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { onActiveCount?.(tokens && !loadError ? tokens.filter(isActive).length : null); }, [tokens, loadError, onActiveCount]);
 
   const clientName = (id?: string | null) => id ? (clients.find(c => c.id === id)?.name ?? "one client") : "All clients";
 
@@ -79,7 +82,7 @@ export function ApiTokensCard() {
 
   return (
     <Card title="API tokens (SIEM)"
-      badge={<Badge label={tokens ? `${tokens.filter(t => !t.revokedAt).length} active` : "—"} tone="neutral" />}
+      badge={<Badge label={tokens ? `${tokens.filter(isActive).length} active` : "—"} tone="neutral" />}
       action={<button className="btn-apply" onClick={() => { setShowNew(s => !s); setCreated(null); }}><KeyRound size={13} /> New token</button>}>
       {created && (
         <div className="token-created" role="status">

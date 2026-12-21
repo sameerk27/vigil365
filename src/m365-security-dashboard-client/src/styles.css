@@ -2718,3 +2718,27 @@ button.countdown-chip:hover { color: var(--color-text); }
 .svc-tile.is-error .svc-state { color: var(--status-error-text); }
 @media (max-width: 900px) { .svc-tiles { grid-template-columns: 1fr; } }
 .lic-free { margin: 12px 0 0; font-size: 12px; line-height: 1.55; color: var(--color-muted); }
+
+/* ── Administration pages matched to the design boards ── */
+.setup-conn { margin: 0 0 14px; display: flex; flex-direction: column; gap: 12px; font-size: 12.5px; }
+.setup-conn > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.setup-conn dt { color: var(--color-muted); }
+.setup-conn dd { margin: 0; font-weight: 600; color: var(--color-text); }
+.setup-secret-note { font-size: 12px; line-height: 1.5; }
+.setup-form { max-width: 520px; display: flex; flex-direction: column; gap: 12px; }
+.setup-err { margin-top: 4px; font-size: 12px; color: var(--status-error-text); }
+.setup-advanced { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--accent); cursor: pointer; }
+.setup-advanced-body { display: flex; flex-direction: column; gap: 12px; padding-left: 12px; border-left: 2px solid var(--color-border); }
+.setup-result { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 8px; font-size: 13px; }
+.setup-result.is-ok { background: var(--pill-good-bg); color: var(--pill-good-fg); }
+.setup-result.is-bad { background: var(--pill-err-bg); color: var(--pill-err-fg); }
+/* The header has a fixed height, so it can't wrap. On narrower screens the last-run chip goes first
+   (Overview and Setup show it too) with the product name (the sidebar has it), then search shrinks to its icon: the account menu must stay reachable. */
+.main-hdr > div:first-child { flex: 1 1 0; min-width: 0; }
+.main-hdr .hdr-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.main-hdr .hdr-client { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 1600px) { .hdr-lastrun, .hdr-brand { display: none; } }
+@media (max-width: 1360px) {
+  .hdr-search { min-width: 0; padding: 9px; }
+  .hdr-search span, .hdr-search kbd { display: none; }
+}

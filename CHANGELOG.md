@@ -33,6 +33,9 @@ version lives in exactly two places — the API's `<Version>` and the client's
   The headline counts and the Defender, incident-trend and MITRE panels move below a "More
   detail" divider. (Bulk select-and-resolve and a numbered pager from the design are not
   included — the queue acts on one alert at a time and lists open work.)
+- **User Management and Setup follow the design.** User Management leads with user, role and token
+  counts over a sortable list that shows who hasn't signed in yet; the activity log can be searched.
+  Setup leads with the checklist beside the connection details. All pages now follow the design.
 - **The M365 Health and Licenses pages follow the design.** Service Health leads with a tile per
   service and one table of open issues. Connectivity leads with sign-ins by app, failures first.
   Licenses leads with seat totals and a sortable inventory. (Endpoint latency, licence expiry and
@@ -103,6 +106,11 @@ version lives in exactly two places — the API's `<Version>` and the client's
   history table reads as a zebra data grid. No change to the figures, exports or behaviour.
 
 ### Fixed
+- **The account menu no longer slides off the right of the screen** on a laptop-width window once a
+  collection has run. The "Last run" chip and search box give way instead.
+- **Setup works with a certificate.** Saving used to demand a client secret even when a certificate
+  was in use. A failed read no longer shows as "Not configured" either.
+- **The setup checklist no longer ticks permissions before the first collection.**
 - **Service Health no longer blames the wrong service.** It now goes by the service Microsoft
   names, not words in the title, and shows services outside its fixed list when they have an issue.
 - **Service Health and Connectivity no longer say all is well when the data hasn't loaded.**

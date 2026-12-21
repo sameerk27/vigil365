@@ -339,6 +339,26 @@ const licensesApi = () => ({
     expiringSoon: [{ upn: 'megan@contoso.test', daysUntilExpiry: 2, lastChanged: hoursAgo(24 * 88) }], expired: [{ upn: 'alex@contoso.test', daysUntilExpiry: -9, lastChanged: hoursAgo(24 * 99) }] },
 });
 
+const usersApi = () => {
+  const u = (displayName: string, email: string, role: string, h: number | null) => ({ displayName, email: `${email}@contoso.test`, role, createdAt: hoursAgo(3000), lastSeenAt: h === null ? '0001-01-01T00:00:00+00:00' : hoursAgo(h) });
+  return {
+    'GET /api/tenants': [], 'GET /api/tenants/assignments': {},
+    'GET /api/admin/users': [u('Alex Wilber', 'alex', 'Admin', 0.1), u('Megan Bowen', 'megan', 'Analyst', 3), u('Lee Gu', 'lee', 'Analyst', 340), u('Joni Sherman', 'joni', 'Viewer', null)],
+    'GET /api/api-tokens': [{ id: 't1', name: 'SIEM integration', prefix: 'v365_ab', scopes: 'alerts:read', createdAt: hoursAgo(900), lastUsedAt: hoursAgo(1) }],
+    'GET /api/admin/audit-log': [{ id: 2, timestamp: hoursAgo(2), actorEmail: 'alex@contoso.test', action: 'user.add', targetType: 'user', targetId: 'joni@contoso.test', details: 'added with role Viewer', ipAddress: '203.0.113.7' }],
+  };
+};
+const setupApi = () => ({
+  'GET /api/dashboard/overview': { totalActive: 0, highPriority: 0, generatedAt: hoursAgo(0), byService: [], trends: [], lastRun: { startedAt: hoursAgo(0.3), completedAt: hoursAgo(0.2), status: 'Completed', alertsUpserted: 214, sourceFailures: 1 } },
+  'GET /api/setup/status': { complete: false, completedCount: 3, totalCount: 6, steps: [
+    ['graph', 'Connect Microsoft Graph', true, 'setup'], ['collection', 'Run the first collection', true, 'overview'], ['permissions', 'Grant all required permissions', false, 'alertcenter'],
+    ['notifications', 'Set up a notification channel', false, 'alertcenter'], ['policies', 'Enable alert policies', true, 'alertcenter'], ['users', 'Invite your team', false, 'users'],
+  ].map(([key, label, done, page]) => ({ key, label, done, page, hint: 'What to do next for this step.' })) },
+  'GET /api/setup/graph': { configured: true, tenantId: '00000000-0000-0000-0000-00000000000a', clientId: '00000000-0000-0000-0000-00000000000b', hasSecret: true, hasCertificate: false, authMode: 'secret' },
+  'GET /api/setup/permissions': { hasRun: true, permissions: [
+    { permission: 'Policy.Read.All', features: ['Conditional Access policies'], status: 'granted' }, { permission: 'ServiceHealth.Read.All', features: ['Service health issues'], status: 'missing' }] },
+});
+
 type PageDef = { id: string; route: string; mode?: 'Single' | 'Msp'; role?: 'Admin' | 'Analyst' | 'Viewer'; api?: Record<string, unknown | ((r: Route) => unknown)>; afterNav?: (page: import('@playwright/test').Page) => Promise<void> };
 
 // Loop-ready list — extend `api` per page as it is pixel-matched.
@@ -365,6 +385,8 @@ const PAGES: PageDef[] = [
   { id: 'servicehealth', route: '/#/servicehealth', api: { 'GET /api/dashboard/servicehealth': healthIssues() } },
   { id: 'network', route: '/#/network', api: connectivityApi() },
   { id: 'licenses', route: '/#/licenses', api: licensesApi() },
+  { id: 'users', route: '/#/users', role: 'Admin', api: usersApi() },
+  { id: 'setup', route: '/#/setup', role: 'Admin', api: setupApi() },
 ];
 
 test.use({

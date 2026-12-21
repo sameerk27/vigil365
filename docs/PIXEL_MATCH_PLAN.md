@@ -57,8 +57,8 @@ the live page already had elsewhere is moved up, not duplicated.
 | 19 | Service Health | `/#/servicehealth` | Service Health | **done** | KPI row, status tiles and issue table match; resolved issues and "Investigating" status omitted (not kept); verified |
 | 20 | Connectivity | `/#/network` | Connectivity | **done** | Board layout only: endpoint checks and latency are not measured, so sign-ins by app take their place; verified |
 | 21 | Licenses | `/#/licenses` | Licenses | **done** | KPI row and inventory table match; monthly change and expiry omitted (not collected); verified |
-| 22 | User Management | `/#/users` | User Management | pending | |
-| 23 | Setup / App Config | `/#/setup` | Setup / App Config | pending | |
+| 22 | User Management | `/#/users` | User Management | **done** | KPI row and user table match; API tokens stay in their own table, Disabled status omitted (no such state); verified |
+| 23 | Setup / App Config | `/#/setup` | Setup / App Config | **done** | Checklist beside connection details, then the credentials form and permissions; schedule and secret expiry omitted (not returned); verified |
 
 ## Divergence log
 
@@ -387,3 +387,24 @@ the table and kept out of the totals. Inactive users and password expiry sit und
 **Inactive users** takes its place. The **Expires** status is not in the data, so the last column
 shows spare seats. The API lists at most 20 inactive users and counts that list, so a full list
 now shows as "20+".
+
+### 22 — User Management (done)
+The board (`project/UserManagement.dc.html`) is a KPI row (App users · Admins · Analysts · API
+tokens) above one table of users, with a note on roles. The page now matches, with sortable columns
+and a Status of Active or Invited. API tokens and the activity log sit under "More detail", and the
+log can be searched.
+
+**Divergences (not fabricated):** the board lists an API token as a user row; tokens have no role or
+person behind them, so they keep their own table. **Disabled** is omitted: users are removed, not
+disabled.
+
+### 23 — Setup (done)
+The board (`project/Setup.dc.html`) is a Setup checklist beside Connection & app config. The page now
+leads with both. The checklist is the one Overview shows to new installs, kept on screen here when it
+is complete, and it replaces the old "Next steps" card. The credentials form and permissions table
+follow under "Configuration". Permissions are no longer ticked before a collection has checked them.
+
+**Divergences (not fabricated):** the checklist has the API's six steps, not the board's; **Database
+connected** and **Add client tenants** are not among them. **Collection schedule** and the secret's
+expiry date are not returned by the API. The credentials badge reads **Saved**, not Connected,
+because the connection is only tested on save.

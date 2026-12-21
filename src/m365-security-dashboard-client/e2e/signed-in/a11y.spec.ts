@@ -206,3 +206,17 @@ test('M365 Health: service issues, app sign-ins and the licence inventory', asyn
   await expect(page.getByRole('table', { name: 'Licence inventory' })).toBeVisible();
   expect(await axeViolations(page, 'main')).toBe('');
 });
+
+test('Setup: checklist, connection, credentials and permissions', async ({ page }) => {
+  await signIn(page, { mode: 'Single', role: 'Admin', api: {
+    'GET /api/setup/status': { complete: false, completedCount: 1, totalCount: 2, steps: [
+      { key: 'graph', label: 'Connect Microsoft Graph', done: true, hint: '', page: 'setup' },
+      { key: 'users', label: 'Invite your team', done: false, hint: 'Add analysts and viewers.', page: 'users' }] },
+    'GET /api/setup/graph': { configured: true, tenantId: tenantA.id, clientId: tenantB.id, hasSecret: true, hasCertificate: false, authMode: 'secret' },
+    'GET /api/setup/permissions': { hasRun: true, permissions: [{ permission: 'Policy.Read.All', features: ['Conditional Access'], status: 'missing' }] },
+  } });
+  await page.goto('/#/setup');
+  await expect(page.getByText('1 of 2 done')).toBeVisible();
+  await expect(page.getByRole('table')).toBeVisible();
+  expect(await axeViolations(page, 'main')).toBe('');
+});
