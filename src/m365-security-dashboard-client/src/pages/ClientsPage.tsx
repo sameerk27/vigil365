@@ -3,11 +3,10 @@ import { Building2, Plus, Plug, Link as LinkIcon, PlayCircle, Power, Trash2, Shi
 import { useAuth, getSelectedTenantId, setSelectedTenantId } from "../services/api";
 import { showToast } from "../services/toast";
 import { confirmAction } from "../services/confirm";
-import { Card, Badge, EmptyState, LoadingSkeleton, StatBox, CopyButton, InlineError } from "../components/SharedComponents";
+import { Card, Badge, EmptyState, LoadingSkeleton, KpiTile, ExportDropdown, rowActivation, CopyButton, InlineError } from "../components/SharedComponents";
 import { fmtDate, relTime } from "../services/utils";
 import { ClientAlertQueue } from "../components/ClientAlertQueue";
 import { tenantApi, setupApi, collectionTone, type ClientTenant, type TenantRollupRow, type MspAppStatus } from "../services/tenants";
-import type { Tone } from "../services/types";
 
 /**
  * Clients: the MSP roster and cross-tenant rollup, plus onboarding.
@@ -45,7 +44,23 @@ export function ClientsPage() {
   const totals = useMemo(() => sorted?.reduce((acc, r) => ({
     critical: acc.critical + r.open.critical, high: acc.high + r.open.high,
     total: acc.total + r.open.total, notConnected: acc.notConnected + (r.configured ? 0 : 1),
-  }), { critical: 0, high: 0, total: 0, notConnected: 0 }), [sorted]);
+    // "Needs attention" on the portfolio: a client we cannot collect from (not yet
+    // connected) or whose last collection left an error. A real count, not posture.
+    collectionIssues: acc.collectionIssues + ((!r.configured || !!r.lastError) ? 1 : 0),
+  }), { critical: 0, high: 0, total: 0, notConnected: 0, collectionIssues: 0 }), [sorted]);
+  const connectedCount = useMemo(() => sorted?.filter(r => r.configured).length ?? 0, [sorted]);
+  const critTenants = useMemo(() => sorted?.filter(r => r.open.critical > 0).length ?? 0, [sorted]);
+  const highTenants = useMemo(() => sorted?.filter(r => r.open.high > 0).length ?? 0, [sorted]);
+  // CSV of the portfolio (house rule: every page exports). Every field is a value
+  // the rollup API returns — no secure score or service-health column is invented.
+  const rollupCsv = useMemo(() => (sorted ?? []).map(r => ({
+    Client: r.name, Connected: r.configured ? "yes" : "no",
+    "Open critical": r.open.critical, "Open high": r.open.high, "Open medium": r.open.medium,
+    "Open low": r.open.low, "Open total": r.open.total,
+    "Unresolved critical": r.unresolvedAlerts.critical, "Unresolved high": r.unresolvedAlerts.high,
+    Collection: r.lastCollectionStatus ?? (r.configured ? "Pending" : "Not connected"),
+    "Last collected": r.lastCollectionAt ?? "",
+  })), [sorted]);
 
   const focus = (id: string) => {
     if (getSelectedTenantId() === id) return;
@@ -130,16 +145,61 @@ export function ClientsPage() {
         <EmptyState icon={<Building2 size={28} />} message={isAdmin ? "No clients yet. Add the first one below." : "No clients have been assigned to you yet. Ask an Admin."} />
       ) : (
         <>
-          <div className="kpi-row">
-            <StatBox value={sorted.length} label="Clients" />
-            <StatBox value={totals!.critical} label="Open critical" color={totals!.critical ? "var(--error)" : undefined} />
-            <StatBox value={totals!.high} label="Open high" color={totals!.high ? "var(--warning)" : undefined} />
-            <StatBox value={totals!.total} label="Open alerts, all clients" />
-            <StatBox value={totals!.notConnected} label="Not connected" color={totals!.notConnected ? "var(--warning)" : undefined} />
+          <div className="kpi-row kpi-row-4">
+            <KpiTile label="Managed tenants" value={sorted.length} sub={`${connectedCount} connected`} />
+            <KpiTile label="Open critical, all clients" value={totals!.critical} tone={totals!.critical ? "error" : "neutral"}
+              sub={totals!.critical ? `across ${critTenants} ${critTenants === 1 ? "tenant" : "tenants"}` : "none open"} />
+            <KpiTile label="Open high, all clients" value={totals!.high} tone={totals!.high ? "warning" : "neutral"}
+              sub={totals!.high ? `across ${highTenants} ${highTenants === 1 ? "tenant" : "tenants"}` : "none open"} />
+            <KpiTile label="Collection issues" value={totals!.collectionIssues} tone={totals!.collectionIssues ? "warning" : "good"}
+              sub={totals!.collectionIssues ? "need attention" : "all connected"} />
           </div>
-          <div className="rollup-grid">
-            {sorted.map(r => <RollupCard key={r.id} row={r} selected={getSelectedTenantId() === r.id} onFocus={() => focus(r.id)} />)}
-          </div>
+          <Card title="Client portfolio"
+            badge={<Badge label="Worst posture first" tone="neutral" />}
+            action={<ExportDropdown rows={rollupCsv} filename="clients-rollup" />}>
+            <div className="tbl-wrap">
+              <table className="data-tbl">
+                <thead>
+                  <tr>
+                    <th scope="col">Client</th>
+                    <th scope="col">Open (critical / high / medium / low)</th>
+                    <th scope="col">Collection</th>
+                    <th scope="col">Last synced</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sorted.map(r => {
+                    const selected = getSelectedTenantId() === r.id;
+                    const secNote = r.unresolvedAlerts.critical + r.unresolvedAlerts.high > 0
+                      ? `${r.unresolvedAlerts.critical} critical · ${r.unresolvedAlerts.high} high security alerts unresolved`
+                      : "No unresolved critical/high security alerts";
+                    return (
+                      <tr key={r.id} className={`tbl-row-click${selected ? " row-selected" : ""}`}
+                        aria-current={selected ? "true" : undefined}
+                        {...rowActivation(() => focus(r.id), selected ? "Currently selected client" : `Scope the dashboard to ${r.name}`)}>
+                        <td>
+                          <strong>{r.name}</strong>
+                          {!r.configured && <div className="al-date">Not connected</div>}
+                          {r.lastError && <div className="al-date client-error" title={r.lastError}>{truncate(r.lastError, 60)}</div>}
+                        </td>
+                        <td>
+                          <div className="rollup-sev" title={secNote}>
+                            <span className="sev sev-critical" title="Open critical">{r.open.critical}</span>
+                            <span className="sev sev-high" title="Open high">{r.open.high}</span>
+                            <span className="sev sev-medium" title="Open medium">{r.open.medium}</span>
+                            <span className="sev sev-low" title="Open low">{r.open.low}</span>
+                          </div>
+                        </td>
+                        <td><Badge label={!r.configured ? "Not connected" : r.lastCollectionStatus ?? "Pending"} tone={r.health} /></td>
+                        <td className="al-date">{r.lastCollectionAt ? (relTime(r.lastCollectionAt) || fmtDate(r.lastCollectionAt)) : "Never"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+          <div className="ov-more-hdr"><span>More detail</span></div>
           <ClientAlertQueue />
         </>
       )}
@@ -215,33 +275,6 @@ function byWorstFirst(a: TenantRollupRow, b: TenantRollupRow): number {
     || (b.open.high - a.open.high)
     || (b.open.total - a.open.total)
     || a.name.localeCompare(b.name);
-}
-
-function RollupCard({ row, selected, onFocus }: { row: TenantRollupRow; selected: boolean; onFocus: () => void }) {
-  const tone: Tone = row.health;
-  return (
-    <button className={`rollup-card tone-${tone}${selected ? " rollup-selected" : ""}`} onClick={onFocus}
-      title={selected ? "Currently selected" : `Scope the dashboard to ${row.name}`}>
-      <div className="rollup-head">
-        <span className="rollup-name">{row.name}</span>
-        <Badge label={!row.configured ? "Not connected" : row.lastCollectionStatus ?? "Pending"} tone={tone} />
-      </div>
-      <div className="rollup-sev">
-        <span className="sev sev-critical" title="Open critical">{row.open.critical}</span>
-        <span className="sev sev-high" title="Open high">{row.open.high}</span>
-        <span className="sev sev-medium" title="Open medium">{row.open.medium}</span>
-        <span className="sev sev-low" title="Open low">{row.open.low}</span>
-      </div>
-      <div className="rollup-foot al-date">
-        {row.unresolvedAlerts.critical + row.unresolvedAlerts.high > 0
-          ? `${row.unresolvedAlerts.critical} critical · ${row.unresolvedAlerts.high} high security alerts unresolved`
-          : "No unresolved critical/high security alerts"}
-        <br />
-        {row.lastCollectionAt ? `Collected ${relTime(row.lastCollectionAt) || fmtDate(row.lastCollectionAt)}` : "Never collected"}
-        {row.lastError && <span className="client-error"> · {truncate(row.lastError, 60)}</span>}
-      </div>
-    </button>
-  );
 }
 
 // ─── Onboarding dialog ────────────────────────────────────────────────────────

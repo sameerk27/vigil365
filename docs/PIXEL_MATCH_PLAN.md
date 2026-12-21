@@ -37,7 +37,7 @@ the live page already had elsewhere is moved up, not duplicated.
 | # | Page | Route | Board | Status | Notes |
 |---|------|-------|-------|--------|-------|
 | 1 | Overview | `/#/` | Overview | **done** | Board top rebuilt (hero + 4 KPIs, severity bars + service health, recent-alerts table + collection health); extra cards kept under "More detail"; verified |
-| 2 | Clients | `/#/clients` | Clients | pending | |
+| 2 | Clients | `/#/clients` | Clients | **done** | Board top rebuilt (4 KPIs + per-client portfolio table); secure-score/7-day/service-health columns omitted (not in the rollup API); extras kept under "More detail"; verified |
 | 3 | Alert Queue | `/#/incidents` | Alert Queue | pending | |
 | 4 | Rules & Notifications | `/#/alertcenter` | Alert Queue (rules) | pending | 6 residual inline styles |
 | 5 | Tenant Activity | `/#/activityfeed` | Tenant Activity | pending | |
@@ -81,6 +81,28 @@ consistency with the KPI tiles, rather than the board's fixed green. Verified: `
 clean, 220 unit tests green, Overview a11y (axe) clean, production build OK, populated
 screenshot matches the board.
 
+
+### 2 — Clients (done)
+Rebuilt the MSP Clients top to the board (`project/Clients.dc.html`): a four-up KPI row
+(Managed tenants, Open critical / Open high across all clients, Collection issues) using
+the shared `KpiTile`, then a worst-posture-first "Client portfolio" `data-tbl` replacing
+the old rollup-card grid. Rows are keyboard-activatable (`rowActivation`) and scope the
+console to that client, with the selected client marked by a new
+`.data-tbl tr.row-selected` rule (left accent bar). Columns: Client (+ not-connected /
+last-error note), Open severity chips (critical/high/medium/low — keeping the medium/low
+the board's two-number cell dropped), Collection status badge, Last synced. CSV export
+added (`ExportDropdown`) per the house "every page exports" rule.
+
+**Divergence (data, not fabricated):** the board's table also shows a per-client *secure
+score*, a *7-day sparkline* and an *M365 service-health* dot, and a fourth KPI *Avg secure
+score*. `TenantRollupRow` (`/api/tenants/rollup`) carries none of these — only open-alert
+counts by severity, unresolved critical/high, collection status/time and a health tone.
+Those columns/KPIs are therefore omitted rather than invented (hard no-fabrication rule);
+the fourth KPI slot shows the real "Collection issues" count. True parity would need a
+backend change to enrich the rollup (secure score + service health per tenant), which is
+out of scope for this UI pass. The detailed `ClientAlertQueue` and the admin roster +
+onboarding dialog are kept unchanged below a "More detail" divider. Verified: `tsc` clean,
+`ClientsPage` tests green (10), populated MSP screenshot matches the board layout.
 
 ### 17 — Trends & History (done)
 The page carried 26 raw `style={}` blocks plus two `React.CSSProperties` objects

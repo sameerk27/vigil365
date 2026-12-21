@@ -1,5 +1,5 @@
 import { test, type Route } from '@playwright/test';
-import { signIn } from './fixtures';
+import { signIn, rosterRow } from './fixtures';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -79,11 +79,46 @@ const overviewApi = () => {
   };
 };
 
-type PageDef = { id: string; route: string; api?: Record<string, unknown | ((r: Route) => unknown)> };
+// Representative cross-tenant rollup so the MSP Clients portfolio renders populated.
+const clientsApi = () => {
+  const clients = [
+    { id: '1', name: 'Northwind Traders', configured: true, status: 'Failing',   health: 'error',   crit: 6, high: 9, med: 4, low: 2, uCrit: 2, uHigh: 3, hrs: 3,    err: 'Graph 403 on /security/alerts' },
+    { id: '2', name: 'Contoso Ltd',        configured: true, status: 'Completed', health: 'warning', crit: 4, high: 8, med: 6, low: 3, uCrit: 1, uHigh: 2, hrs: 0.07 },
+    { id: '3', name: 'Fabrikam Inc',       configured: true, status: 'Completed', health: 'warning', crit: 3, high: 5, med: 2, low: 1, uCrit: 0, uHigh: 2, hrs: 0.15 },
+    { id: '4', name: 'Tailspin Toys',      configured: true, status: 'Failing',   health: 'error',   crit: 2, high: 4, med: 3, low: 0, uCrit: 1, uHigh: 1, hrs: 24,   err: 'Token expired' },
+    { id: '5', name: 'Adventure Works',    configured: true, status: 'Completed', health: 'good',    crit: 0, high: 3, med: 2, low: 4, uCrit: 0, uHigh: 0, hrs: 0.2 },
+    { id: '6', name: 'Wingtip Toys',       configured: true, status: 'Completed', health: 'good',    crit: 0, high: 1, med: 1, low: 2, uCrit: 0, uHigh: 0, hrs: 0.1 },
+    { id: '7', name: 'Proseware',          configured: false, status: null,        health: 'neutral', crit: 0, high: 0, med: 0, low: 0, uCrit: 0, uHigh: 0, hrs: 0 },
+  ];
+  const rollup = clients.map(c => ({
+    id: c.id, name: c.name, configured: c.configured, lastCollectionAt: c.configured ? hoursAgo(c.hrs) : null,
+    lastCollectionStatus: c.status, lastError: c.err ?? null,
+    open: { critical: c.crit, high: c.high, medium: c.med, low: c.low, total: c.crit + c.high + c.med + c.low },
+    unresolvedAlerts: { critical: c.uCrit, high: c.uHigh }, health: c.health,
+  }));
+  const roster = clients.map(c => rosterRow(
+    { id: c.id, name: c.name, isActive: true, configured: c.configured, lastCollectionStatus: c.status },
+    { credentialSource: c.configured ? 'install' : 'none', lastError: c.err ?? null }));
+  const queue = rollup.filter(r => r.open.critical + r.open.high > 0).slice(0, 6).map((r, i) => ({
+    id: `q${i}`, tenantId: r.id, tenantName: r.name, policyName: ['Critical sign-in risk', 'Mass download', 'Legacy auth'][i % 3],
+    severity: r.open.critical ? 'Critical' : 'High', category: 'Identity', condition: 'risk ≥ high',
+    metricValue: 1, triggeredAt: hoursAgo(i + 1), status: 'Open', assignedTo: null, snoozedUntil: null,
+  }));
+  return {
+    'GET /api/tenants/rollup': rollup,
+    'GET /api/tenants': roster,
+    'GET /api/tenants/alerts': { items: queue, total: queue.length },
+    'GET /api/tenants/me': { current: '2', tenants: clients.map(c => ({ id: c.id, name: c.name, isActive: true, configured: c.configured, lastCollectionStatus: c.status })) },
+    'GET /api/setup/msp-app-status': { ready: true, readable: true, multiTenant: true, consentRedirectRegistered: true, missingPermissions: [] },
+  };
+};
+
+type PageDef = { id: string; route: string; mode?: 'Single' | 'Msp'; role?: 'Admin' | 'Analyst' | 'Viewer'; api?: Record<string, unknown | ((r: Route) => unknown)> };
 
 // Loop-ready list — extend `api` per page as it is pixel-matched.
 const PAGES: PageDef[] = [
   { id: 'overview', route: '/#/overview', api: overviewApi() },
+  { id: 'clients', route: '/#/clients', mode: 'Msp', role: 'Admin', api: clientsApi() },
   { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries() } },
 ];
 
@@ -101,7 +136,7 @@ for (const p of PAGES) {
   // test.skip(title, body) declares the test as skipped without starting the browser,
   // so an unset VIGIL_SHOTS launches nothing in CI.
   (ENABLED ? test : test.skip)(`screenshot: ${p.id}`, async ({ page }) => {
-    await signIn(page, { mode: 'Single', role: 'Admin', api: p.api });
+    await signIn(page, { mode: p.mode ?? 'Single', role: p.role ?? 'Admin', api: p.api });
     await page.goto(p.route);
     // Let charts and any async section settle before capturing.
     await page.waitForLoadState('networkidle');

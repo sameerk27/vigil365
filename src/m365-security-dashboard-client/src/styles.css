@@ -957,6 +957,8 @@ tr.clickable:focus-visible,
 }
 .data-tbl tbody tr:hover td { background: var(--row-hover); }
 .data-tbl tbody tr:last-child td { border-bottom: none; }
+/* The currently-scoped client in a portfolio/rollup table. */
+.data-tbl tbody tr.row-selected td { background: var(--row-hover); box-shadow: inset 2px 0 0 var(--accent); }
 .td-empty { text-align: center; color: var(--color-faint); padding: 40px !important; }
 
 .al-title { font-weight: 500; color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }

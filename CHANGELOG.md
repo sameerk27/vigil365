@@ -26,6 +26,14 @@ version lives in exactly two places — the API's `<Version>` and the client's
   alerts, the Secure Score trend, risky users, alerts by service, device compliance detail,
   admin activity, improvement actions and alert policies) are kept below a "More detail" divider.
   All figures are live; no card was removed. Service health reflects the real Microsoft advisories.
+- **Clients rebuilt to the design.** The MSP Clients page now leads with the design board's
+  layout: four headline figures (managed tenants, open critical and open high across all
+  clients, and clients needing attention) above a worst-posture-first client portfolio table
+  (open alerts by severity, collection status and last sync per client), with the selected
+  client highlighted and one click to scope the whole console to it. The portfolio now exports
+  to CSV. Every figure is live; the cross-client alert queue, the client roster and onboarding
+  are kept below a "More detail" divider. Per-client secure score and service-health columns
+  from the board are not shown because the rollup does not yet collect them.
 - **Trends & History moved onto the design system.** It was the last page still carrying raw
   inline `style` attributes, which the project is removing so styling lives entirely in the
   stylesheet under the strict `style-src 'self'` content-security-policy. Every inline style is
