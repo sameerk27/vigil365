@@ -19,6 +19,13 @@ version lives in exactly two places — the API's `<Version>` and the client's
   SDK, and CI uses the same file.
 - **The Docker image no longer runs as root.** It runs as the base image's unprivileged
   `app` user, and its dependencies install with `npm ci` from the lock file.
+- **Overview rebuilt to the design.** The top of the dashboard now follows the Vigil365 design
+  board: a Secure Score gauge with four headline KPIs (open alerts, critical, MFA coverage,
+  device compliance), an "alerts by severity" breakdown beside a service-health summary, and a
+  recent high-severity alerts table beside collection health. The remaining cards (Defender
+  alerts, the Secure Score trend, risky users, alerts by service, device compliance detail,
+  admin activity, improvement actions and alert policies) are kept below a "More detail" divider.
+  All figures are live; no card was removed. Service health reflects the real Microsoft advisories.
 - **Trends & History moved onto the design system.** It was the last page still carrying raw
   inline `style` attributes, which the project is removing so styling lives entirely in the
   stylesheet under the strict `style-src 'self'` content-security-policy. Every inline style is

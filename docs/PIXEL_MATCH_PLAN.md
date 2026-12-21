@@ -4,6 +4,14 @@ Tracks the page-by-page reconciliation of the live SPA to the 26-board design
 (artifact `43m1iCAgZkzEhsZWDKqwdx`). The design was derived from this app, so most
 pages already match; this catalogue records the real divergences and their fixes.
 
+## Approach (chosen by the user)
+
+**Board layout, keep extras.** Rebuild the top of each page to match its board exactly
+(layout, order, components), then keep the page's remaining functional cards in a
+section below (a "More detail" divider). The boards are cleaner than the live pages,
+which carry extra cards; those are preserved, not deleted. A card the board shows that
+the live page already had elsewhere is moved up, not duplicated.
+
 ## Method
 
 - Baseline: `e2e/signed-in/screenshots.spec.ts` renders each page on the fake-auth
@@ -28,7 +36,7 @@ pages already match; this catalogue records the real divergences and their fixes
 
 | # | Page | Route | Board | Status | Notes |
 |---|------|-------|-------|--------|-------|
-| 1 | Overview | `/#/` | Overview | pending | 3 residual inline styles |
+| 1 | Overview | `/#/` | Overview | **done** | Board top rebuilt (hero + 4 KPIs, severity bars + service health, recent-alerts table + collection health); extra cards kept under "More detail"; verified |
 | 2 | Clients | `/#/clients` | Clients | pending | |
 | 3 | Alert Queue | `/#/incidents` | Alert Queue | pending | |
 | 4 | Rules & Notifications | `/#/alertcenter` | Alert Queue (rules) | pending | 6 residual inline styles |
@@ -53,6 +61,26 @@ pages already match; this catalogue records the real divergences and their fixes
 | 23 | Setup / App Config | `/#/setup` | Setup / App Config | pending | |
 
 ## Divergence log
+
+### 1 — Overview (done)
+Rebuilt the top of the page to the board (`project/Overview.dc.html`): a Secure Score
+hero gauge + four KPIs (Open alerts, Critical, MFA coverage, Devices compliant), then
+"Alerts by severity" bars + "Service health", then a "Recent high-severity alerts"
+table + Collection health. All wired to live data — severity counts, today's-new and
+unassigned-critical counts, the gauge geometry and the recent-alerts sort are computed
+from the alert/score/identity/device payloads. The board's "Service health" shows six
+named workloads with mock OK/Degraded statuses; the API (`ServiceHealthData`) only
+carries a flat advisory list and **no per-workload status**, so that card keeps the
+board's shell but renders the real advisories (or "All operational") — nothing
+fabricated. The former six KPI tiles, the Defender/Secure-Score-trend/Risky-Users/
+Alerts-by-Service/Device-Compliance/Admin-Activity/Improvement/Alert-Policies cards are
+kept below a "More detail" divider; the old "M365 Service Advisories" and the duplicate
+Collection-health card were folded into the board rows rather than shown twice. The
+Secure Score hero ring colour follows the app's `pctTone` (amber at 72%) for internal
+consistency with the KPI tiles, rather than the board's fixed green. Verified: `tsc`
+clean, 220 unit tests green, Overview a11y (axe) clean, production build OK, populated
+screenshot matches the board.
+
 
 ### 17 — Trends & History (done)
 The page carried 26 raw `style={}` blocks plus two `React.CSSProperties` objects

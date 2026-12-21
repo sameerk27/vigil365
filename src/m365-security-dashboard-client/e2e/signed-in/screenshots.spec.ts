@@ -45,10 +45,45 @@ const trendsSeries = () => {
   return out;
 };
 
+const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+
+// Representative Overview data so the board-matched top renders populated.
+const overviewApi = () => {
+  const sevs = ['Critical', 'Critical', 'High', 'High', 'High', 'Medium', 'Medium', 'Low'];
+  const titles = ['Impossible-travel sign-in', 'Mass file download — OneDrive', 'Legacy auth from new IP',
+    'Admin role assigned off-hours', 'Risky OAuth consent granted', 'Suspicious inbox rule',
+    'Unfamiliar sign-in properties', 'Password spray detected'];
+  const users = ['j.okafor', 'r.patel', 'svc-billing', 'm.santos', 'a.lindqvist', 'k.tanaka', 'p.dubois', 'l.rossi'];
+  const items = sevs.map((severity, i) => ({
+    id: i + 1, alertType: 'risk', service: i % 2 ? 'EntraId' : 'DefenderXdr', severity,
+    title: titles[i], userPrincipalName: `${users[i]}@contoso.test`,
+    detectedAt: hoursAgo(i === 0 ? 0.03 : i), lastUpdatedAt: hoursAgo(i),
+    isResolved: false, assignedTo: i < 2 ? null : 'analyst@contoso.test',
+  }));
+  const trend = Array.from({ length: 24 }, (_, k) => ({
+    date: new Date(Date.now() - (23 - k) * 3 * 86_400_000).toISOString().slice(0, 10),
+    score: 560 + k * 2.2, maxScore: 850,
+  }));
+  return {
+    'GET /api/dashboard/overview': { totalActive: 148, highPriority: 31, criticalCount: 7, generatedAt: hoursAgo(0.07),
+      byService: [{ service: 'EntraId', count: 52 }, { service: 'DefenderXdr', count: 40 }, { service: 'Intune', count: 33 }, { service: 'ExchangeOnline', count: 23 }],
+      trends: [], lastRun: { startedAt: hoursAgo(0.1), completedAt: hoursAgo(0.07), status: 'Succeeded', alertsUpserted: 2140, sourceFailures: 0 } },
+    'GET /api/dashboard/securescore': { configured: true, currentScore: 612, maxScore: 850, percentage: 72, trend },
+    'GET /api/dashboard/identity': { configured: true, mfa: { registered: 460, total: 500, percentage: 92 },
+      guests: { total: 8, active: 5 }, riskyUsers: 2, signIns: { total: 0, failed: 0, risky: 0, foreign: 0 }, foreignSignIns: [], recentAdminActivity: [] },
+    'GET /api/dashboard/devices': { nonCompliant: 12, notCheckedIn: 3, totalDevices: 300, compliancePct: 86, nonCompliantDevices: [] },
+    'GET /api/dashboard/servicehealth': { total: 1, issues: [{ title: 'Teams — service degradation (TM12345)', severity: 'Medium', detectedAt: hoursAgo(5) }] },
+    'GET /api/alerts': { items, total: 148 },
+    'GET /api/dashboard/defender-alerts': { configured: true, total: 40, bySeverity: { critical: 3, high: 12, medium: 18, low: 7 }, bySource: {},
+      alerts: items.slice(0, 5).map(a => ({ title: a.title, severity: a.severity.toLowerCase(), status: 'new', serviceSource: 'defenderXdr' })) },
+  };
+};
+
 type PageDef = { id: string; route: string; api?: Record<string, unknown | ((r: Route) => unknown)> };
 
 // Loop-ready list — extend `api` per page as it is pixel-matched.
 const PAGES: PageDef[] = [
+  { id: 'overview', route: '/#/overview', api: overviewApi() },
   { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries() } },
 ];
 
