@@ -33,6 +33,12 @@ version lives in exactly two places — the API's `<Version>` and the client's
   The headline counts and the Defender, incident-trend and MITRE panels move below a "More
   detail" divider. (Bulk select-and-resolve and a numbered pager from the design are not
   included — the queue acts on one alert at a time and lists open work.)
+- **Copilot and Power Platform follow the design layout.** Both lead with the shared headline
+  figures. Copilot's usage by app is now a percentage of licensed users; before, the bars were
+  scaled to the busiest app, which made it look fully adopted. Power Platform shows its alerts
+  first, with activity and rules under "More detail". (The board's Copilot prompt counts and
+  data-access risk are not shown because Vigil365 does not collect them. Its Power Platform
+  environment list is not shown because the page covers alerts, not inventory.)
 - **Email rebuilt to the design.** The page now leads with Defender alerts, malware detections,
   mail flow issues and quarantine, then threat alerts by category and by day, then the most
   targeted recipients with their last alert and a CSV export. The detailed lists are kept under a

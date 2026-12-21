@@ -47,8 +47,8 @@ the live page already had elsewhere is moved up, not duplicated.
 | 9 | Conditional Access | `/#/conditionalaccess` | Conditional Access | **done** | KPI row → Policies/Report-only/Enabled/Coverage-gaps (gaps derived live); policies table already matched; "Legacy auth blocked" KPI omitted (no client-app-type signal); verified |
 | 10 | Devices | `/#/devices` | Devices | **done** | KPI row + By platform lead; "Not encrypted" KPI, per-platform compliance and the "Compliance issues" breakdown omitted (not collected); inline styles removed; verified |
 | 11 | Email | `/#/email` | Email | **done** | KPI row, alerts by category and Most targeted recipients lead; message volumes and SPF/DKIM/DMARC card omitted (not collected); inline styles removed; verified |
-| 12 | Copilot | `/#/copilot` | Copilot | pending | already on `ui/` |
-| 13 | Power Platform | `/#/powerplatform` | Power Platform | pending | already on `ui/` |
+| 12 | Copilot | `/#/copilot` | Copilot | **done** | KPI row, usage by app and user table match; prompts, oversharing and data-access risk omitted (not collected); verified |
+| 13 | Power Platform | `/#/powerplatform` | Power Platform | **done** | Board layout only: its environment inventory was deliberately removed (`POWER_PLATFORM_ALERTS_PLAN.md`), so alerts fill the same slots; verified |
 | 14 | Compliance | `/#/compliance` | Compliance | pending | |
 | 15 | Licence posture | `/#/posture` | Licence posture | pending | |
 | 16 | Recommendations | `/#/recommendations` | Recommendations | pending | |
@@ -277,6 +277,30 @@ because an alert does not carry one.
 column out of view in half-width cards, and long filter bars were clipped in the same cards.
 Sign-in Locations (8) had both. Fixed with `.data-tbl-compact` and wrapping card headers in
 `.two-col`.
+
+### 12 — Copilot (done)
+The board (`project/Copilot.dc.html`) is a KPI row (Licensed seats · Active users 7d · Prompts 7d ·
+Oversharing risks), Usage by app | Data-access risk, then Most active users. The page already had
+that shape. The figures now use the shared `KpiTile`, and **Usage by app** shows each app as a
+percentage of licensed users, as on the board; the bars used to be scaled to the busiest app, so
+the top app always looked fully used. The user table is sorted by last activity.
+
+**Divergences (not fabricated):** the usage report gives a last-activity date per user and app, not
+prompt counts, so **Prompts 7d** and the per-user Prompts and Top app columns are omitted. The
+**Oversharing risks** tile and **Data-access risk** card are omitted because sharing and label
+coverage are not collected. Inactive users, Unused seats and the licence recommendation take those
+places. The period is 30 days, not the board's 7. Nothing is left over, so there is no "More
+detail" divider.
+
+### 13 — Power Platform (done, layout only)
+The board (`project/PowerPlatform.dc.html`) is an inventory: counts of environments, apps, flows and
+flagged connectors, an environments table with DLP state and makers, then a note. The owner decided
+on 2026-11-06 that this page shows "alerts not inventory", and the inventory was removed
+(`POWER_PLATFORM_ALERTS_PLAN.md`), so it is **not** brought back. The page follows the board's
+order instead: KPI row (Open alerts · Open, high · Events in 7 days · Rules on), the main table
+(Alerts), then the note about Microsoft's logging delay. Activity and Rules sit under "More
+detail". The audit status line and missing-permission banner stay above the KPI row, so a zero is
+never read as "nothing happened" when the audit log cannot be read.
 
 ### 17 — Trends & History (done)
 The page carried 26 raw `style={}` blocks plus two `React.CSSProperties` objects

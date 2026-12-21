@@ -105,7 +105,7 @@ test('Power Platform: an open alert is listed, and selecting it opens it in the 
   // Open alerts only by default; an identity alert belongs to another page.
   await expect(alerts.getByText('Agent authentication changed')).toHaveCount(0);
   await expect(alerts.getByText('Risky sign-ins spike')).toHaveCount(0);
-  await expect(page.locator('.ui-stat', { hasText: 'Open alerts' })).toContainText('1');
+  await expect(page.locator('.kpi-tile', { hasText: 'Open alerts' })).toContainText('1');
 
   await alerts.getByLabel('Filter alerts by status').selectOption('');
   await expect(alerts.getByRole('button', { name: 'Open Agent authentication changed in the Alert Center' })).toContainText('Copilot agents');
@@ -127,7 +127,7 @@ test('Power Platform: activity says which rule would alert', async ({ page }) =>
   // "App published" only matches a rule that is off; nothing matches "Environment created".
   await expect(activity.getByRole('row', { name: /App published/ })).not.toContainText('Would alert');
   await expect(activity.getByRole('row', { name: /Environment created/ })).not.toContainText('Would alert');
-  await expect(page.locator('.ui-stat', { hasText: 'Events in 7 days' })).toContainText('42');
+  await expect(page.locator('.kpi-tile', { hasText: 'Events in 7 days' })).toContainText('42');
 
   // The table reads every Purview audit product a page of 200 at a time; the tile reads just the 7-day total.
   expect(queries).toContain('source=purviewAudit&days=7&page=1&pageSize=200');

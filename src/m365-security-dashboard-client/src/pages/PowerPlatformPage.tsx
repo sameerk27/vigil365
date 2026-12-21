@@ -2,8 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Search, Workflow, BellRing, ListChecks } from "lucide-react";
 import { apiBase, apiFetch, acApi, crossNavigate, isMspMode } from "../services/api";
 import { fmtDate, relTime, severityRank, sevTone, matchesQuery } from "../services/utils";
-import { Card, Badge, EmptyState, ExportDropdown, SortTh, rowActivation } from "../components/SharedComponents";
-import { StatCard } from "../components/ui";
+import { Card, Badge, EmptyState, ExportDropdown, KpiTile, SortTh, rowActivation } from "../components/SharedComponents";
 import { PurviewAuditPanel } from "../components/PurviewAuditPanel";
 import type { AlertPolicy, TriggeredAlert, Tone } from "../services/types";
 
@@ -222,16 +221,11 @@ export function PowerPlatformPage({ policies, triggeredAlerts, onOpenAlert }: {
   return (
     <div className="page">
       <PurviewAuditPanel/>
-      <p className="pp-muted pp-note">
-        From Microsoft's audit log, read in the background with Vigil365's own read-only permission. Microsoft can take up to
-        24 hours to log an action, so an alert can arrive hours after the change.
-      </p>
-
-      <div className="stat-row-4">
-        <StatCard label="Open alerts" value={openAlerts.length} sub="new or acknowledged"/>
-        <StatCard label="Open, high" value={openHigh} sub={openHigh ? "look at these first" : "none"}/>
-        <StatCard label="Events in 7 days" value={weekTotal ?? "—"} sub={weekTotal === undefined ? "loading" : weekTotal === null ? "couldn't be read" : "agents, flows, apps and admin changes"}/>
-        <StatCard label="Rules on" value={enabledRules.length} sub={`of ${rules.length} Power Platform and agent rules`}/>
+      <div className="kpi-row kpi-row-4">
+        <KpiTile label="Open alerts" value={openAlerts.length} tone={openAlerts.length > 0 ? "warning" : "good"} sub="new or acknowledged"/>
+        <KpiTile label="Open, high" value={openHigh} tone={openHigh > 0 ? "error" : "good"} sub={openHigh ? "look at these first" : "none"}/>
+        <KpiTile label="Events in 7 days" value={weekTotal ?? "—"} sub={weekTotal === undefined ? "loading" : weekTotal === null ? "couldn't be read" : "agents, flows, apps and admin changes"}/>
+        <KpiTile label="Rules on" value={enabledRules.length} sub={`of ${rules.length} Power Platform and agent rules`}/>
       </div>
 
       <Card title="Alerts" badge={<Badge label={`${shownAlerts.length} shown`} tone="neutral"/>}
@@ -302,6 +296,13 @@ export function PowerPlatformPage({ policies, triggeredAlerts, onOpenAlert }: {
           <p className="pp-muted pp-truncated">Vigil365 loads the newest 500 alerts across every area, so older Power Platform alerts may not be counted here.</p>
         )}
       </Card>
+
+      <p className="pp-muted pp-note">
+        From Microsoft's audit log, read in the background with Vigil365's own read-only permission. Microsoft can take up to
+        24 hours to log an action, so an alert can arrive hours after the change.
+      </p>
+
+      <div className="ov-more-hdr"><span>More detail</span></div>
 
       <Card title="Activity" badge={<Badge label={events ? `${eventsTotal} in ${days} days` : eventsFailed ? "couldn't load" : "loading"} tone="neutral"/>}
         action={

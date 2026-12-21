@@ -1,5 +1,5 @@
 import { test, type Route } from '@playwright/test';
-import { signIn, rosterRow } from './fixtures';
+import { signIn, rosterRow, copilotSample, powerPlatformApi } from './fixtures';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -297,6 +297,8 @@ const PAGES: PageDef[] = [
   { id: 'conditionalaccess', route: '/#/conditionalaccess', api: conditionalAccessApi() },
   { id: 'devices', route: '/#/devices', api: devicesApi() },
   { id: 'email', route: '/#/email', api: emailApi() },
+  { id: 'copilot', route: '/#/copilot', api: { 'GET /api/dashboard/copilot': copilotSample() } },
+  { id: 'powerplatform', route: '/#/powerplatform', api: powerPlatformApi({ weekTotal: 42 }) },
   { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries() } },
 ];
 

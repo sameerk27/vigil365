@@ -32,6 +32,13 @@ describe("CopilotPage", () => {
     expect(screen.queryByText(/User names are hidden/)).toBeNull();
   });
 
+  it("shows each app's use as a share of licensed users, not of the busiest app", async () => {
+    mockApi({ "GET /api/dashboard/copilot": { body: usage() } });
+    render(<CopilotPage/>);
+    expect((await screen.findByText("Teams")).parentElement).toHaveTextContent("33%"); // 1 of 3, though Teams is the top app
+    expect(screen.getByText("Excel").parentElement).toHaveTextContent("0%");
+  });
+
   it("'Show inactive users' filters the table to inactive users", async () => {
     mockApi({ "GET /api/dashboard/copilot": { body: usage() } });
     render(<CopilotPage/>);

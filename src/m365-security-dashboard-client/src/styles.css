@@ -2626,7 +2626,7 @@ button.countdown-chip:hover { color: var(--color-text); }
 .notice-warn p { margin: 2px 0 0; color: #78350f; }
 .notice-warn svg { flex-shrink: 0; margin-top: 2px; }
 .copilot-apps { display: flex; flex-direction: column; gap: 9px; }
-.copilot-app-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) 32px; gap: 10px; align-items: center; font-size: 12.5px; color: var(--color-muted); }
+.copilot-app-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) 40px; gap: 10px; align-items: center; font-size: 12.5px; color: var(--color-muted); }
 .copilot-app-count { text-align: right; font-weight: 700; color: var(--color-text); }
 .copilot-rec { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; line-height: 1.6; }
 .copilot-rec strong { display: block; font-size: 14px; color: var(--color-text); }
