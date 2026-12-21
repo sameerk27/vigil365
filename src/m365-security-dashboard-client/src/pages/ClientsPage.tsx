@@ -158,7 +158,7 @@ export function ClientsPage() {
             badge={<Badge label="Worst posture first" tone="neutral" />}
             action={<ExportDropdown rows={rollupCsv} filename="clients-rollup" />}>
             <div className="tbl-wrap">
-              <table className="data-tbl">
+              <table className="data-tbl cl-portfolio">
                 <thead>
                   <tr>
                     <th scope="col">Client</th>
