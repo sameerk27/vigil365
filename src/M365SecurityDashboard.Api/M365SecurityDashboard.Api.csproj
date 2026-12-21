@@ -29,6 +29,9 @@
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.15" />
     <PackageReference Include="Microsoft.Identity.Web" Version="4.18.0" />
+    <!-- Not used directly: Microsoft.IdentityModel.Tokens (via Identity.Web and SqlClient) still asks for 10.0.2,
+         which has GHSA-jhxf-6qff-p2jg. Remove this once those packages ask for a patched version themselves. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
     <PackageReference Include="Serilog.Formatting.Compact" Version="3.1.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />

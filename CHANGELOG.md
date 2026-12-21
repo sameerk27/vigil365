@@ -160,6 +160,8 @@ version lives in exactly two places — the API's `<Version>` and the client's
   fades, slides and pulses end at once; the spinner and loading bar still move.
 
 ### Security
+- Updated a .NET cryptography library that the Microsoft sign-in packages bring in, to clear a
+  high-severity advisory (GHSA-jhxf-6qff-p2jg).
 - The page's Content Security Policy no longer allows WebSocket connections (`wss:`) to any host.
   Nothing in Vigil365 uses them; the browser may now connect only to Vigil365 and Microsoft
   sign-in.
