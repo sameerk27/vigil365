@@ -41,7 +41,7 @@ the live page already had elsewhere is moved up, not duplicated.
 | 3 | Alert Queue | `/#/incidents` | Alert Queue | **done** | Table-first; added board Status + Assignee columns (live triage state); KPIs/analytics moved under "More detail"; no bulk-select/pager (no API); verified |
 | 4 | Rules & Notifications | `/#/alertcenter` | Rules & Notifications | **done** | Policies tab rebuilt to board 4-up KPI row + rules table; Channel/Scope columns & Notifications-24h/Channels KPIs omitted (not backed on this tab); verified |
 | 5 | Tenant Activity | `/#/activityfeed` | Tenant Activity | **done** | Feed table matched (board column order + richer Result chips); 4-up KPI row omitted (audit-events API returns no aggregates); verified |
-| 6 | Alert triage modal | (modal) | Alert triage drawer | pending | `AlertDetailModal` |
+| 6 | Alert triage modal | (modal) | Alert triage drawer | **matched to data** | `AlertDetailModal` already surfaces every backed field; drawer's remediation actions / sign-in timeline / run provenance need write-back + data the model lacks — see log; flagged to user |
 | 7 | Identity | `/#/identity` | Identity | pending | |
 | 8 | Sign-in Locations | `/#/signinmap` | Sign-in Locations | pending | |
 | 9 | Conditional Access | `/#/conditionalaccess` | Conditional Access | pending | |
@@ -160,6 +160,36 @@ and one page of rows, with **no per-category aggregates**; the three categorical
 be computed without either new server aggregation or counting a single 50-row page as the
 whole, so the page shows the real feed and its `total`-backed range count instead. Verified:
 `tsc` clean, Tenant Activity e2e green, populated screenshot matches the board.
+
+### 6 — Alert triage drawer (matched to data; extras flagged)
+The board (`project/AlertDetail.dc.html`) is a right-side drawer with: a severity/source/title
+header and Status + Assignee selects; a "What happened" narrative; an affected-user card with
+"View identity →"; a per-signal **sign-in timeline**; a **Recommended actions** grid (Reset
+password, Revoke sessions, Require re-MFA, Confirm compromised); a **Provenance** block (Graph
+source, collection run #, raw JSON); and a footer with "Reset password & revoke" / "Add note" /
+"Dismiss". The live `AlertDetailModal` (a shared centre modal built on `DetailModal`) already
+surfaces the **backed** half of this: severity, source and title; detected/updated times;
+status, assignee, disposition and notes (via `TriageSection` — the board's Status/Assignee
+selects and "Add note"/"Dismiss"); the description (the board's "What happened"); the affected
+user with an "Investigate →" jump (the board's "View identity →"); related open alerts; and a
+deep link to the Microsoft portal.
+
+**Divergences (not fabricated, and flagged to the user):**
+- **Remediation actions** (Reset password, Revoke sessions, Require re-MFA, Confirm compromised,
+  "Reset password & revoke") would **write to Entra**. Vigil365 is read-only observability and
+  has no remediation API; adding these buttons would either be dead controls or a deliberate
+  change to the product's security posture. Omitted pending a product decision.
+- The **per-signal sign-in timeline** is not in the `SecurityAlert` model (no correlated
+  sign-in list), so it cannot be drawn without fabricating events.
+- **Provenance** run number and "raw JSON" link are not carried on the alert; `externalId` and
+  detected time are already shown.
+- The board is a **right-side drawer**; the live modal is a shared centre `DetailModal` used by
+  every entity modal in the app. Converting it to a drawer is an app-wide structural change,
+  out of proportion to this one board and risky to the other modals — left for a separate
+  decision.
+
+No code change: the modal already presents the data-backed content and nothing here can be
+added without new data or new (write) capability.
 
 ### 17 — Trends & History (done)
 The page carried 26 raw `style={}` blocks plus two `React.CSSProperties` objects
