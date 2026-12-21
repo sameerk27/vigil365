@@ -167,7 +167,7 @@ test('Copilot usage notices', async ({ page }) => {
 test('Licence posture with findings and a check open', async ({ page }) => {
   await signIn(page, single({ 'GET /api/posture': postureSample() }));
   await page.goto('/#/posture');
-  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(5);
+  await expect(page.getByRole('table', { name: 'Checks' }).locator('tbody tr')).toHaveCount(5);
   expect(await axeViolations(page, 'main')).toBe('');
 
   await page.getByRole('button', { name: 'Conditional Access requires MFA for all users' }).click();

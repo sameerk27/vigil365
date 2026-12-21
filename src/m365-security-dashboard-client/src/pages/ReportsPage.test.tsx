@@ -56,6 +56,25 @@ describe("ReportsPage roles (ui-9, cli-7)", () => {
   });
 });
 
+describe("ReportsPage headline figures", () => {
+  it("counts active schedules and different recipients, and marks a failed run as not sent", async () => {
+    mockApi({
+      "GET /api/report-schedules": { body: [
+        schedule({ recipients: "ciso@contoso.com; soc@contoso.com", lastRunAt: "2026-10-01T07:00:00Z", lastRunStatus: "sent to 2 recipients" }),
+        schedule({ id: "s2", name: "Daily digest", recipients: "CISO@contoso.com", lastRunAt: "2026-10-02T07:00:00Z", lastRunStatus: "SMTP not configured" }),
+        schedule({ id: "s3", name: "Old digest", recipients: "gone@contoso.com", enabled: false }),
+      ] },
+      "GET /api/reports/exec-digest/preview": { body: preview },
+    });
+    renderAs("Analyst");
+    expect(await screen.findByText("1 not sending")).toBeInTheDocument();
+    expect(screen.getByText("Scheduled reports").parentElement).toHaveTextContent("2");
+    expect(screen.getByText("different addresses").parentElement).toHaveTextContent("Recipients2");
+    expect(within(screen.getByRole("row", { name: /Daily digest/ })).getByText("Not sent")).toBeInTheDocument();
+    expect(within(screen.getByRole("row", { name: /Weekly executive/ })).getByText("Sent")).toBeInTheDocument();
+  });
+});
+
 describe("ReportsPage load failures are not empty states (cli-7)", () => {
   it("a failed schedules read is an error with Retry, not 'no schedules'", async () => {
     mockApi({ "GET /api/report-schedules": { status: 500, body: {} }, "GET /api/reports/exec-digest/preview": { body: preview } });

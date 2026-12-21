@@ -33,6 +33,12 @@ version lives in exactly two places — the API's `<Version>` and the client's
   The headline counts and the Defender, incident-trend and MITRE panels move below a "More
   detail" divider. (Bulk select-and-resolve and a numbered pager from the design are not
   included — the queue acts on one alert at a time and lists open work.)
+- **The Posture pages follow the design.** Compliance leads with control areas, the Secure Score
+  trend and a table of controls to fix. Licence posture leads with licence use, then its checks.
+  Recommendations is now one sortable table, with the reason and steps under each row. Reports
+  leads with its schedules and shows whether the last run was sent. (Framework percentages, score
+  points, reclaimable seats and delivery history from the boards are not shown because Vigil365
+  has no reliable data for them.)
 - **Copilot and Power Platform follow the design layout.** Both lead with the shared headline
   figures. Copilot's usage by app is now a percentage of licensed users; before, the bars were
   scaled to the busiest app, which made it look fully adopted. Power Platform shows its alerts
@@ -93,6 +99,9 @@ version lives in exactly two places — the API's `<Version>` and the client's
   history table reads as a zebra data grid. No change to the figures, exports or behaviour.
 
 ### Fixed
+- **Compliance no longer scores an area 0% when it has no data for it.** It now says "Not assessed".
+- **Recommendations says when a source could not be read.** A failed Conditional Access or sharing
+  check used to look like nothing to fix.
 - **Sign-in Locations no longer cuts off its controls.** Export, Clear and saved filters on the
   recent activity card, and the Failures column by country, ran past the edge of their cards.
 - **Email: selecting a targeted user now shows their alerts.** The search did not look at the

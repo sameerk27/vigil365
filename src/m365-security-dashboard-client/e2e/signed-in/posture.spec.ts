@@ -14,7 +14,7 @@ test('Licence posture: a Viewer sees what needs doing first, the fix, and gets t
   });
   await page.goto('/#/posture');
 
-  const rows = page.getByRole('table').locator('tbody tr');
+  const rows = page.getByRole('table', { name: 'Checks' }).locator('tbody tr');
   await expect(rows).toHaveCount(5);
   await expect(rows.first()).toContainText('Conditional Access requires MFA for all users'); // the Fail leads
   await expect(rows.last()).toContainText('Legacy authentication is blocked');              // the Pass comes last
@@ -52,7 +52,7 @@ test('Licence posture in the MSP edition reads the selected client and names the
     },
   });
   await page.goto('/#/posture');
-  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(5);
+  await expect(page.getByRole('table', { name: 'Checks' }).locator('tbody tr')).toHaveCount(5);
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: /Client report/ }).click();

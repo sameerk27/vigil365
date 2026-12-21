@@ -1,7 +1,11 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { ShieldAlert, ExternalLink, Lightbulb, CheckCircle2, AlertTriangle, ChevronRight, Layers, ShieldCheck, RefreshCw, Search } from "lucide-react";
+import React, { Fragment, useState, useEffect, useMemo } from "react";
+import { ExternalLink, CheckCircle2, AlertTriangle, ChevronRight, RefreshCw, Search } from "lucide-react";
 import { SecurityRecommendation, CaGapFinding } from "../services/types";
 import { recApi, caApi } from "../services/api";
+import { KpiTile, Card, Badge, EmptyState, LoadingSkeleton, ExportDropdown, SectionNotes, SortTh } from "../components/SharedComponents";
+import { sevTone, severityRank } from "../services/utils";
+
+type SortCol = "title" | "category" | "severity" | "affected";
 
 // ─── Findings hub: fold analyzer findings into the recommendation format ──────
 // CA gap analysis and SharePoint/OneDrive sharing posture produce the same
@@ -23,8 +27,6 @@ function findingToRec(f: CaGapFinding, idx: number, source: "ca" | "sharing"): S
       : "https://admin.microsoft.com/sharepoint?page=sharing&modern=true",
   };
 }
-import { KpiTile, Card, Badge, EmptyState, LoadingSkeleton, ExportDropdown } from "../components/SharedComponents";
-import { sevTone, severityRank } from "../services/utils";
 
 export function RecommendationsPage() {
   const [recommendations, setRecommendations] = useState<SecurityRecommendation[]>([]);
@@ -34,6 +36,13 @@ export function RecommendationsPage() {
   const [search, setSearch] = useState("");
   const [severity, setSeverity] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [unread, setUnread] = useState<string[]>([]);
+  const [sortBy, setSortBy] = useState<SortCol>("severity");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const onSort = (col: SortCol) => {
+    if (sortBy === col) setSortDir(d => d === "asc" ? "desc" : "asc");
+    else { setSortBy(col); setSortDir(col === "affected" ? "desc" : "asc"); }
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -54,7 +63,12 @@ export function RecommendationsPage() {
       setError("Could not load recommendations — the API request failed. Refresh to retry.");
     } else {
       setRecommendations(merged);
-      if (merged.length > 0 && !expandedId) setExpandedId(merged[0].id);
+      // One missing source must not read as "nothing to fix" there.
+      setUnread([
+        recs === null ? "Recommendations from collected alerts could not be loaded, so this list is incomplete." : "",
+        gaps === null || gaps.error ? "The Conditional Access gap analysis could not be read, so its findings are missing." : "",
+        sharing === null || sharing.error ? "SharePoint and OneDrive sharing settings could not be read, so their findings are missing." : "",
+      ].filter(Boolean));
     }
     setLoading(false);
   };
@@ -73,50 +87,39 @@ export function RecommendationsPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const dir = sortDir === "asc" ? 1 : -1;
     return recommendations.filter(r => (selectedCategory === "All" || r.category === selectedCategory)
       && (!severity || r.severity === severity)
-      && (!q || [r.title, r.category, r.whyItMatters].some(v => v.toLowerCase().includes(q))));
-  }, [recommendations, selectedCategory, severity, search]);
+      && (!q || [r.title, r.category, r.whyItMatters].some(v => v.toLowerCase().includes(q))))
+      .sort((a, b) => {
+        const by = sortBy === "title" ? a.title.localeCompare(b.title)
+          : sortBy === "category" ? a.category.localeCompare(b.category)
+          : sortBy === "affected" ? a.affectedCount - b.affectedCount
+          : severityRank(a.severity) - severityRank(b.severity);
+        return by * dir || severityRank(a.severity) - severityRank(b.severity) || b.affectedCount - a.affectedCount;
+      });
+  }, [recommendations, selectedCategory, severity, search, sortBy, sortDir]);
 
   const criticalCount = useMemo(() => recommendations.filter(r => r.severity === "critical").length, [recommendations]);
   const highCount = useMemo(() => recommendations.filter(r => r.severity === "high").length, [recommendations]);
   const totalAffected = useMemo(() => recommendations.reduce((acc, r) => acc + r.affectedCount, 0), [recommendations]);
 
+  // Until something has loaded, a zero would read as "nothing to fix".
+  const ready = !loading && !error;
+  const count = (n: number) => (ready ? n : "—");
+
   return (
     <div className="page">
+      <SectionNotes notes={unread}/>
       <div className="kpi-row kpi-row-4">
-        <KpiTile
-          label="ACTIVE RECOMMENDATIONS"
-          value={recommendations.length}
-          icon={<Layers size={18} />}
-          tone="info"
-          sub="Evaluated against collected telemetry"
-        />
-        <KpiTile
-          label="CRITICAL PRIORITY"
-          value={criticalCount}
-          icon={<ShieldAlert size={18} />}
-          tone={criticalCount > 0 ? "error" : "good"}
-          sub={criticalCount > 0 ? "Immediate action required" : "None open"}
-        />
-        <KpiTile
-          label="HIGH PRIORITY"
-          value={highCount}
-          icon={<AlertTriangle size={18} />}
-          tone={highCount > 0 ? "warning" : "good"}
-          sub={highCount > 0 ? "Schedule remediation within 48h" : "None open"}
-        />
-        <KpiTile
-          label="ENTITIES AFFECTED"
-          value={totalAffected}
-          icon={<ShieldCheck size={18} />}
-          tone={totalAffected > 0 ? "warning" : "good"}
-          sub="Users, devices & mailboxes"
-        />
+        <KpiTile label="Open" value={count(recommendations.length)} sub="recommendations"/>
+        <KpiTile label="Critical" value={count(criticalCount)} tone={!ready ? "neutral" : criticalCount > 0 ? "error" : "good"} sub={!ready ? "" : criticalCount > 0 ? "fix these first" : "none open"}/>
+        <KpiTile label="High" value={count(highCount)} tone={!ready ? "neutral" : highCount > 0 ? "warning" : "good"} sub={!ready ? "" : highCount > 0 ? "plan these next" : "none open"}/>
+        <KpiTile label="Affected" value={count(totalAffected)} sub="users, devices and mailboxes"/>
       </div>
 
-      <Card title="Security Recommendations"
-        badge={<Badge label="Read-only advisor" tone="info" />}
+      <Card title="All recommendations"
+        badge={<Badge label={`${filtered.length} of ${recommendations.length}`} tone="neutral"/>}
         action={
           <div className="copilot-filters">
             <label className="search-box">
@@ -137,23 +140,17 @@ export function RecommendationsPage() {
             </button>
           </div>
         }>
-        <div data-inline-style="inline-03fbcc5593">
-          Prioritized posture improvements paired with why-it-matters context, step-by-step remediation,
-          and a deep link to the right Microsoft 365 portal blade. Vigil365 never changes your tenant —
-          all fixes are applied by you, in Microsoft's own portals.
-        </div>
-
-        <div data-inline-style="inline-5e49daee63">
-          {categories.map(cat => {
-            const count = cat === "All" ? recommendations.length : recommendations.filter(r => r.category === cat).length;
-            return (
-              <button key={cat} onClick={() => setSelectedCategory(cat)}
-                className={selectedCategory === cat ? "btn-apply" : "btn-export"}
-                data-inline-style="inline-02dfbae3d8">
-                {cat} ({count})
-              </button>
-            );
-          })}
+        <p className="rec-intro">
+          Vigil365 never changes your tenant: you make each fix yourself in Microsoft's own portals.
+          Select a recommendation to see why it matters and the steps to fix it.
+        </p>
+        <div className="rec-cats" role="group" aria-label="Filter by category">
+          {categories.map(cat => (
+            <button key={cat} type="button" onClick={() => setSelectedCategory(cat)} aria-pressed={selectedCategory === cat}
+              className={selectedCategory === cat ? "btn-apply" : "btn-export"}>
+              {cat} ({cat === "All" ? recommendations.length : recommendations.filter(r => r.category === cat).length})
+            </button>
+          ))}
         </div>
 
         {loading ? (
@@ -161,76 +158,61 @@ export function RecommendationsPage() {
         ) : error ? (
           <EmptyState icon={<AlertTriangle size={28} />} message={error} />
         ) : filtered.length === 0 ? (
-          <EmptyState icon={<CheckCircle2 size={28} />} message={search || severity ? "No recommendations match these filters. Clear the search or choose All severities." : "No recommendations in this category — your tenant matches the baseline criteria."} />
+          <EmptyState icon={<CheckCircle2 size={28} />} message={search || severity ? "No recommendations match these filters. Clear the search or choose All severities." : unread.length ? "No recommendations from the sources that could be read." : "No recommendations in this category. Your tenant matches the baseline criteria."} />
         ) : (
-          <div data-inline-style="inline-379fabac31">
-            {filtered.map(item => {
-              const isExpanded = expandedId === item.id;
-              return (
-                <div key={item.id}
-                  style={{
-                    border: `1px solid ${isExpanded ? "var(--color-primary-border)" : "var(--color-border)"}`,
-                    borderRadius: 10, overflow: "hidden",
-                    background: isExpanded ? "var(--color-card)" : "var(--color-raised)",
-                  }}>
-                  <div role="button" tabIndex={0} aria-expanded={isExpanded}
-                    onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                    onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setExpandedId(isExpanded ? null : item.id); } }}
-                    data-inline-style="inline-e234c9eaae">
-                    <div data-inline-style="inline-62a74bbb19">
-                      <Lightbulb size={18} data-inline-style="inline-856d8b4afe" />
-                      <div data-inline-style="inline-d529e1f5d1">
-                        <div data-inline-style="inline-3002b9c150">
-                          <Badge label={item.severity.toUpperCase()} tone={sevTone(item.severity)} />
-                          <Badge label={item.category} tone="neutral" />
-                          {item.affectedCount > 0
-                            ? <Badge label={`${item.affectedCount} affected`} tone="warning" />
-                            : <Badge label="Proactive" tone="good" />}
-                        </div>
-                        <div data-inline-style="inline-d83d37bfd1">{item.title}</div>
-                      </div>
-                    </div>
-                    <div data-inline-style="inline-a36f4e065e">
-                      <a className="btn-export" data-inline-style="inline-0ab1bd7012"
-                        href={item.portalDeepLink} target="_blank" rel="noopener noreferrer"
-                        onClick={e => e.stopPropagation()}>
-                        Fix in Microsoft portal <ExternalLink size={12} />
-                      </a>
-                      <ChevronRight size={16} aria-hidden="true"
-                        style={{ color: "var(--color-muted)", transform: isExpanded ? "rotate(90deg)" : undefined, transition: "transform .15s" }} />
-                    </div>
-                  </div>
-
-                  {isExpanded && (
-                    <div data-inline-style="inline-ae172c2dc3">
-                      <div>
-                        <div className="dm-section-hdr">Why this matters</div>
-                        <div data-inline-style="inline-92dd221104">
-                          {item.whyItMatters}
-                        </div>
-                        <div data-inline-style="inline-938ecffc1d">
-                          Portal blade: <span data-inline-style="inline-09fb91c11d">{item.portalBladeName}</span>
-                        </div>
-                      </div>
-                      <div>
-                        <div className="dm-section-hdr">Remediation steps</div>
-                        <ol data-inline-style="inline-24dee6c9a9">
-                          {item.remediationSteps.map((step, idx) => (
-                            <li key={idx} data-inline-style="inline-f1307a247f">{step}</li>
-                          ))}
-                        </ol>
-                        <div data-inline-style="inline-21ba8aff3c">
-                          <a className="btn-apply" data-inline-style="inline-64952b8dd3"
-                            href={item.portalDeepLink} target="_blank" rel="noopener noreferrer">
-                            Open {item.portalBladeName} <ExternalLink size={12} />
+          <div className="tbl-wrap">
+            <table className="data-tbl">
+              <thead>
+                <tr>
+                  <SortTh label="Recommendation" col="title" sortBy={sortBy} sortDir={sortDir} onSort={onSort}/>
+                  <SortTh label="Category" col="category" sortBy={sortBy} sortDir={sortDir} onSort={onSort}/>
+                  <SortTh label="Severity" col="severity" sortBy={sortBy} sortDir={sortDir} onSort={onSort}/>
+                  <SortTh label="Affected" col="affected" sortBy={sortBy} sortDir={sortDir} onSort={onSort}/>
+                  <th scope="col">Fix</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(item => {
+                  const isExpanded = expandedId === item.id;
+                  return (
+                    <Fragment key={item.id}>
+                      <tr>
+                        <td>
+                          <button type="button" className="posture-check rec-toggle" aria-expanded={isExpanded} onClick={() => setExpandedId(isExpanded ? null : item.id)}>
+                            <ChevronRight size={14} aria-hidden="true" className={isExpanded ? "rec-chev is-open" : "rec-chev"}/>{item.title}
+                          </button>
+                        </td>
+                        <td>{item.category}</td>
+                        <td><Badge label={item.severity} tone={sevTone(item.severity)}/></td>
+                        <td>{item.affectedCount > 0 ? item.affectedCount : <span className="pp-muted">—</span>}</td>
+                        <td className="al-date">
+                          <a className="tbl-link" href={item.portalDeepLink} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.portalBladeName} to fix: ${item.title}`}>
+                            Open portal <ExternalLink size={12} aria-hidden="true"/>
                           </a>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr className="rec-detail">
+                          <td colSpan={5}>
+                            <div className="rec-detail-grid">
+                              <div>
+                                <div className="dm-section-hdr">Why this matters</div>
+                                <p>{item.whyItMatters}</p>
+                              </div>
+                              <div>
+                                <div className="dm-section-hdr">How to fix it</div>
+                                <ol>{item.remediationSteps.map((step, idx) => <li key={idx}>{step}</li>)}</ol>
+                                <p className="pp-muted">Where: {item.portalBladeName}</p>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </Card>

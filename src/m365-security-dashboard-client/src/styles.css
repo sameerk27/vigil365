@@ -2681,3 +2681,28 @@ button.countdown-chip:hover { color: var(--color-text); }
   .spin { animation-duration: 1s !important; animation-iteration-count: infinite !important; }
   .loading-bar-fill { animation-duration: 1.2s !important; animation-iteration-count: infinite !important; }
 }
+
+/* ── Posture pages matched to the design boards ── */
+.area-list { display: flex; flex-direction: column; gap: 14px; }
+.area-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 44px; gap: 10px; align-items: center; font-size: 12.5px; font-weight: 600; color: var(--color-text-secondary); }
+.area-row .prog-track { margin-top: 0; }
+.area-score { text-align: right; font-weight: 700; color: var(--color-text); }
+.area-none { grid-column: 2 / -1; text-align: right; font-weight: 500; color: var(--color-muted); }
+.score-now { font-size: 22px; font-weight: 700; color: var(--color-text); }
+.score-now span { margin-left: 8px; font-size: 12px; font-weight: 500; color: var(--color-muted); }
+.tbl-link { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 600; white-space: nowrap; }
+.rec-intro { margin: 0 0 12px; font-size: 12.5px; line-height: 1.55; color: var(--color-muted); }
+.rec-cats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.rec-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.rec-chev { flex-shrink: 0; color: var(--color-muted); transition: transform .15s; }
+.rec-chev.is-open { transform: rotate(90deg); }
+.data-tbl .rec-detail td { background: var(--color-raised); }
+.rec-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; font-size: 13px; line-height: 1.55; }
+.rec-detail-grid p, .rec-detail-grid ol { margin: 0 0 8px; }
+.rec-detail-grid ol { padding-left: 20px; }
+@media (max-width: 900px) { .rec-detail-grid { grid-template-columns: 1fr; } }
+.digest-alert-list li.digest-alert { flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 0; }
+.digest-alert-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.report-actions-cell .icon-btn { display: inline-flex; vertical-align: middle; align-items: center; justify-content: center; height: 28px; min-width: 28px; margin-left: 4px; padding: 0 8px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text-secondary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.report-actions-cell .icon-btn:hover { background: var(--color-raised); }
+.report-actions-cell .icon-btn:disabled { opacity: .45; cursor: default; }

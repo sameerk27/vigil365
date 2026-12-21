@@ -1,5 +1,5 @@
 import { test, type Route } from '@playwright/test';
-import { signIn, rosterRow, copilotSample, powerPlatformApi } from './fixtures';
+import { signIn, rosterRow, copilotSample, powerPlatformApi, postureSample } from './fixtures';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -282,6 +282,39 @@ const emailApi = () => {
   };
 };
 
+// Compliance — control areas | Secure Score, then the controls to fix.
+const complianceApi = () => ({
+  'GET /api/dashboard/securescore': { configured: true, currentScore: 612, maxScore: 980, percentage: 62.4,
+    trend: Array.from({ length: 30 }, (_, i) => ({ date: hoursAgo((29 - i) * 24).slice(0, 10), score: 574 + Math.round(i * 1.3), maxScore: 980 })) },
+  'GET /api/dashboard/identity': { configured: true, mfa: { registered: 180, total: 230, percentage: 78.3 }, guests: { total: 4, active: 3 }, riskyUsers: 2, signIns: { total: 900, failed: 12, risky: 1, foreign: 1 }, foreignSignIns: [], recentAdminActivity: [], staleAccounts: [] },
+  'GET /api/dashboard/devices': devicesApi()['GET /api/dashboard/devices'],
+  ...conditionalAccessApi(),
+  'GET /api/dashboard/dlp-alerts': { configured: true, total: 0, bySeverity: {}, bySource: {}, alerts: [] },
+});
+
+// Recommendations — headline counts over one table from three sources.
+const recommendationsApi = () => ({
+  'GET /api/recommendations': [
+    ['Register MFA for every user', 'Identity', 'critical', 50], ['Review risky users', 'Identity', 'critical', 2],
+    ['Fix non-compliant devices', 'Devices', 'high', 146], ['Tune anti-malware policy', 'Email', 'low', 0],
+  ].map(([title, category, severity, affectedCount], i) => ({ id: `r${i}`, title, category, severity, affectedCount, whyItMatters: 'Stolen passwords are the most common way in.', remediationSteps: ['Open the portal.', 'Turn the policy on.'], portalBladeName: 'Entra admin centre', portalDeepLink: 'https://entra.microsoft.com/' })),
+  'GET /api/dashboard/ca-gaps': { configured: true, policyCount: 6, findings: [{ severity: 'high', title: 'No policy requires a compliant device', detail: 'Unmanaged devices can sign in.', recommendation: 'Add a compliant-device policy.' }] },
+  'GET /api/dashboard/sharing-posture': { configured: true, findings: [{ severity: 'medium', title: 'Anonymous links are allowed', detail: 'Anyone with a link can open files.', recommendation: 'Limit sharing to signed-in guests.' }] },
+});
+
+// Reports — headline counts over the schedules, then the digest preview.
+const reportsApi = () => {
+  const s = (id: string, name: string, o: object) => ({ id, tenantId: null, name, reportType: 'exec-digest', cadence: 'weekly', dayOfWeek: 1, dayOfMonth: 1, hourUtc: 7, recipients: 'ciso@contoso.test, soc@contoso.test', includeCsv: true, includePdf: true, enabled: true, createdAt: hoursAgo(2000), ...o });
+  return {
+    'GET /api/report-schedules': [
+      s('s1', 'Weekly executive digest', { lastRunAt: hoursAgo(30), lastRunStatus: 'sent to 2 recipients' }),
+      s('s2', 'Monthly posture summary', { cadence: 'monthly', includeCsv: false, recipients: 'board@contoso.test', lastRunAt: hoursAgo(480), lastRunStatus: 'SMTP is not configured' }),
+      s('s3', 'Daily operations digest', { cadence: 'daily', enabled: false }),
+    ],
+    'GET /api/reports/exec-digest/preview': { subject: 'Digest', htmlBody: '', csv: 'a,b', generatedAt: hoursAgo(0), hasData: true, metrics: [{ label: 'Secure score', value: '62%', delta: 2, higherIsWorse: false }], topAlerts: [{ severity: 'high', category: 'identity', policyName: 'Risky sign-ins spike', condition: 'riskySignIns >= 5', status: 'new', assignedTo: null }] },
+  };
+};
+
 type PageDef = { id: string; route: string; mode?: 'Single' | 'Msp'; role?: 'Admin' | 'Analyst' | 'Viewer'; api?: Record<string, unknown | ((r: Route) => unknown)>; afterNav?: (page: import('@playwright/test').Page) => Promise<void> };
 
 // Loop-ready list — extend `api` per page as it is pixel-matched.
@@ -299,6 +332,11 @@ const PAGES: PageDef[] = [
   { id: 'email', route: '/#/email', api: emailApi() },
   { id: 'copilot', route: '/#/copilot', api: { 'GET /api/dashboard/copilot': copilotSample() } },
   { id: 'powerplatform', route: '/#/powerplatform', api: powerPlatformApi({ weekTotal: 42 }) },
+  { id: 'compliance', route: '/#/compliance', api: complianceApi() },
+  { id: 'posture', route: '/#/posture', api: { 'GET /api/posture': postureSample() } },
+  { id: 'recommendations', route: '/#/recommendations', api: recommendationsApi(),
+    afterNav: async page => { await page.getByRole('button', { name: 'Register MFA for every user' }).click(); } },
+  { id: 'reports', route: '/#/reports', role: 'Admin', api: reportsApi() },
   { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries() } },
 ];
 

@@ -49,6 +49,14 @@ const sourceTone = (state: string): Tone =>
 const licenceCell = (f: PostureFinding) =>
   f.status === "NotLicensed" ? `Needs ${f.unlockedBy[0] ?? f.feature}` : f.licensedBy ?? "";
 
+/** Licences listed before "Show all": free SKUs can make the list long, and the checks sit below it. */
+const LICENCE_ROWS = 6;
+
+const seatUse = (l: { enabled: number; consumed: number }): { label: string; tone: Tone } =>
+  l.consumed > l.enabled ? { label: `${l.consumed - l.enabled} over`, tone: "error" }
+    : l.consumed === l.enabled ? { label: "All assigned", tone: "good" }
+    : { label: `${l.enabled - l.consumed} spare`, tone: "warning" };
+
 type SortCol = "status" | "title" | "workload";
 
 /**
@@ -67,6 +75,7 @@ export function PosturePage() {
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [open, setOpen] = useState<PostureFinding | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [allLicences, setAllLicences] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -129,6 +138,9 @@ export function PosturePage() {
       active={status === key} onClick={() => setStatus(v => v === key ? "" : key)}/>
   );
   const byId = new Map(all.map(f => [f.id, f]));
+  const licences = [...(data.licences ?? [])].sort((a, b) => b.consumed - a.consumed || a.name.localeCompare(b.name));
+  const shownLicences = allLicences ? licences : licences.slice(0, LICENCE_ROWS);
+  const seat = (n: number) => (data.error ? "—" : n);
 
   return (
     <div className="page">
@@ -153,46 +165,54 @@ export function PosturePage() {
         </button>
       </div>
 
+      <div className="kpi-row kpi-row-4">
+        <KpiTile label="Licences owned" value={seat(licences.length)} sub="with enabled seats"/>
+        <KpiTile label="Seats assigned" value={seat(licences.reduce((n, l) => n + l.consumed, 0))} sub="across all licences"/>
+        {/* A count of licences, not of seats: free SKUs can carry huge seat pools that would swamp a total. */}
+        <KpiTile label="Licences with spare seats" value={seat(licences.filter(l => l.enabled > l.consumed).length)} sub="owned but not assigned"/>
+        <KpiTile label="Checks passing" value={s?.pass ?? 0} sub={`of ${s?.total ?? 0} checks`}/>
+      </div>
+
+      <Card title="Licence utilisation"
+        action={licences.length > 0 ? <ExportDropdown filename="licence-utilisation.csv"
+          rows={licences.map(l => ({ Licence: l.name, "Part number": l.partNumber, Owned: l.enabled, Assigned: l.consumed, Unassigned: Math.max(0, l.enabled - l.consumed) }))}/> : undefined}>
+        {licences.length === 0 ? (
+          <EmptyState message={data.error ? "Licences couldn't be read." : "No licences with enabled seats."}/>
+        ) : (
+          <div className="tbl-wrap">
+            <table className="data-tbl" aria-label="Licence utilisation">
+              <thead><tr><th scope="col">Licence</th><th scope="col" className="ta-right">Owned</th><th scope="col" className="ta-right">Assigned</th><th scope="col" className="ta-right">Unassigned</th><th scope="col">Use</th></tr></thead>
+              <tbody>
+                {shownLicences.map(l => (
+                  <tr key={l.partNumber}>
+                    <td><span className="al-title">{l.name}</span></td>
+                    <td className="ta-right">{l.enabled}</td>
+                    <td className="ta-right">{l.consumed}</td>
+                    <td className="ta-right">{Math.max(0, l.enabled - l.consumed)}</td>
+                    <td><Badge {...seatUse(l)}/></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {licences.length > LICENCE_ROWS && (
+          <div className="pp-center">
+            <button type="button" className="btn-export" onClick={() => setAllLicences(v => !v)}>
+              {allLicences ? "Show fewer" : `Show all ${licences.length} licences`}
+            </button>
+          </div>
+        )}
+      </Card>
+
+      <div className="ov-more-hdr"><span>Licence checks</span></div>
+
       <div className="kpi-row kpi-row-5">
         {tile("Pass", s?.pass, `of ${s?.total ?? 0} checks`)}
         {tile("Fail", s?.fail, "below the minimum")}
         {tile("LicensedNotConfigured", s?.licensedNotConfigured, "licensed, not set up")}
         {tile("NotLicensed", s?.notLicensed, "no owned licence includes it")}
         {tile("Unknown", s?.unknown, "couldn't be read")}
-      </div>
-
-      <div className="two-col">
-        <Card title="Licences" badge={<Badge label={`${data.licences?.length ?? 0} owned`} tone="neutral"/>}>
-          {(data.licences ?? []).length === 0 ? (
-            <p className="posture-muted">{data.error ? "Licences couldn't be read." : "No licences with enabled seats."}</p>
-          ) : (
-            <ul className="posture-list">
-              {(data.licences ?? []).map(l => (
-                <li key={l.partNumber}><span>{l.name}</span><span className="posture-muted">{l.consumed} of {l.enabled} assigned</span></li>
-              ))}
-            </ul>
-          )}
-          {(data.includedFeatures ?? []).length > 0 && (
-            <div className="posture-features" aria-label="Features these licences include">
-              {(data.includedFeatures ?? []).map(name => <Badge key={name} label={name} tone="neutral"/>)}
-            </div>
-          )}
-        </Card>
-        <Card title="Sources and baselines">
-          <ul className="posture-list">
-            {(data.sources ?? []).map(src => (
-              <li key={src.name}>
-                <span>{src.name}<span className="posture-sub">{src.detail}</span></span>
-                <Badge label={src.state} tone={sourceTone(src.state)}/>
-              </li>
-            ))}
-            <li><span>CISA SCuBA</span><span className="posture-muted">{data.scuba?.pass ?? 0} of {data.scuba?.total ?? 0} mapped checks pass</span></li>
-            <li><span>Microsoft Secure Score</span><span className="posture-muted">
-              {data.secureScore ? `${Math.round(data.secureScore.current)} of ${Math.round(data.secureScore.max)} points` : "Not read"}
-            </span></li>
-            <li><span>CIS Microsoft 365 Foundations</span><span className="posture-muted">Not mapped yet</span></li>
-          </ul>
-        </Card>
       </div>
 
       <Card title="Checks"
@@ -223,7 +243,7 @@ export function PosturePage() {
           <EmptyState message="No checks match these filters."/>
         ) : (
           <div className="tbl-wrap">
-            <table className="data-tbl">
+            <table className="data-tbl" aria-label="Checks">
               <thead>
                 <tr>
                   <SortTh label="Check" col="title" sortBy={sortBy} sortDir={sortDir} onSort={onSort}/>
@@ -251,6 +271,29 @@ export function PosturePage() {
           </div>
         )}
       </Card>
+
+      <div className="two-col">
+        <Card title="Features these licences include" badge={<Badge label={String((data.includedFeatures ?? []).length)} tone="neutral"/>}>
+          {(data.includedFeatures ?? []).length === 0
+            ? <p className="posture-muted">{data.error ? "Licences couldn't be read." : "None of the features Vigil365 checks."}</p>
+            : <div className="posture-features">{(data.includedFeatures ?? []).map(name => <Badge key={name} label={name} tone="neutral"/>)}</div>}
+        </Card>
+        <Card title="Sources and baselines">
+          <ul className="posture-list">
+            {(data.sources ?? []).map(src => (
+              <li key={src.name}>
+                <span>{src.name}<span className="posture-sub">{src.detail}</span></span>
+                <Badge label={src.state} tone={sourceTone(src.state)}/>
+              </li>
+            ))}
+            <li><span>CISA SCuBA</span><span className="posture-muted">{data.scuba?.pass ?? 0} of {data.scuba?.total ?? 0} mapped checks pass</span></li>
+            <li><span>Microsoft Secure Score</span><span className="posture-muted">
+              {data.secureScore ? `${Math.round(data.secureScore.current)} of ${Math.round(data.secureScore.max)} points` : "Not read"}
+            </span></li>
+            <li><span>CIS Microsoft 365 Foundations</span><span className="posture-muted">Not mapped yet</span></li>
+          </ul>
+        </Card>
+      </div>
 
       {(data.upgrades ?? []).length > 0 && (
         <Card title="Options that need another licence">

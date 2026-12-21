@@ -2,8 +2,17 @@ import React, { useState, useMemo } from "react";
 import { Shield, FileText, Star, Search, ShieldAlert, ShieldCheck, ExternalLink } from "lucide-react";
 import { SecureScore, Overview, DlpAlertsData, PurviewData, McasAlertsData, InsiderRiskData, AttackSimulationData, DlpAlert, McasAlert, InsiderRiskAlert, AttackSim, Tone, IdentityData, DevicesData, ConditionalAccessData, SecurityIncidentsData, PrivilegedRolesData, EmailProtectionData } from "../services/types";
 import { fmtDate, pctTone, filterAlerts, defenderAlertUrl } from "../services/utils";
-import { DetailModal, DetailField, KpiTile, Card, Badge, EmptyState, ProgressBar, ExportDropdown, StatBox, SectHdr, rowActivation, SeverityFilter, AlertRow, SeverityStatRow } from "../components/SharedComponents";
+import { DetailModal, DetailField, KpiTile, Card, Badge, EmptyState, ProgressBar, ExportDropdown, StatBox, SectHdr, rowActivation, SeverityFilter, AlertRow, SeverityStatRow, LineChart } from "../components/SharedComponents";
 import { FilterPresets } from "../components/FilterPresets";
+
+const CONTROL_AREAS = [
+  { area: "Identity & access", ids: ["PR.AA-01", "PR.AA-02", "PR.AA-03", "PR.AA-04"] },
+  { area: "Device health", ids: ["PR.DS-01", "PR.DS-02", "PR.DS-03"] },
+  { area: "Data protection", ids: ["PR.DS-04", "PR.DS-05"] },
+  { area: "Email & collaboration", ids: ["PR.PT-01", "PR.PT-02"] },
+  { area: "Cloud apps & audit", ids: ["DE.AE-01", "DE.AE-02", "DE.CM-01", "DE.CM-02"] },
+  { area: "Governance & posture", ids: ["ID.GV-01"] },
+];
 
 export function CompliancePage({ secureScore, overview, dlpAlerts, purview, mcasAlerts, insiderRisk, attackSimulation, identity, devices, ca, securityIncidents, privilegedRoles, emailProtection }: {
   secureScore: SecureScore|null; overview: Overview|null; dlpAlerts: DlpAlertsData|null; purview: PurviewData|null;
@@ -84,21 +93,16 @@ export function CompliancePage({ secureScore, overview, dlpAlerts, purview, mcas
     };
   }, [allControls]);
 
-  const controls = useMemo(() => {
-    const calc = (ids: string[]) => {
-      const sub = allControls.filter(c => ids.includes(c.id) && c.hasData);
-      const pass = sub.filter(c => c.passed).length;
-      return sub.length ? Math.round((pass / sub.length) * 100) : 0;
-    };
-    return [
-      { area:"Identity & Access", score: calc(["PR.AA-01","PR.AA-02","PR.AA-03","PR.AA-04"]), max:100, items:["MFA enforcement","Conditional Access","Privileged Identity","Legacy Auth Blocking"] },
-      { area:"Device Health", score: calc(["PR.DS-01","PR.DS-02","PR.DS-03"]), max:100, items:["Intune compliance","BitLocker encryption","EDR protection"] },
-      { area:"Data Protection", score: calc(["PR.DS-04","PR.DS-05"]), max:100, items:["DLP policies","Sensitivity labelling","Insider risk"] },
-      { area:"Email & Collaboration", score: calc(["PR.PT-01","PR.PT-02"]), max:100, items:["Anti-phishing","Safe Attachments","Attack simulation"] },
-      { area:"Cloud Apps & Audit", score: calc(["DE.AE-01","DE.AE-02","DE.CM-01","DE.CM-02"]), max:100, items:["Purview logging","OAuth app governance","Anomaly detection"] },
-      { area:"Governance & Posture", score: calc(["ID.GV-01"]), max:100, items:["Secure score baseline","Continuous optimization"] }
-    ];
-  }, [allControls]);
+  // null = none of the area's controls could be assessed. That is not a score of 0%.
+  const areas = useMemo(() => CONTROL_AREAS.map(({ area, ids }) => {
+    const measured = allControls.filter(c => ids.includes(c.id) && c.hasData);
+    return { area, score: measured.length ? Math.round((measured.filter(c => c.passed).length / measured.length) * 100) : null };
+  }), [allControls]);
+  const toFix = useMemo(() => allControls.filter(c => c.hasData && !c.passed)
+    .map(c => ({ ...c, area: CONTROL_AREAS.find(x => x.ids.includes(c.id))?.area ?? "" })), [allControls]);
+
+  const scoreReady = !!secureScore?.configured && !secureScore.error;
+  const scoreTrend = useMemo(() => (secureScore?.trend ?? []).map(t => ({ date: t.date, value: +((t.score / (t.maxScore || 100)) * 100).toFixed(1) })), [secureScore]);
 
   return (
     <div className="page">
@@ -236,15 +240,65 @@ export function CompliancePage({ secureScore, overview, dlpAlerts, purview, mcas
         </DetailModal>
       )}
 
-      <div data-inline-style="inline-0a303a640d">
-        <div>
-          <h2 data-inline-style="inline-0d00c32212">Security Posture Baseline</h2>
-          <div data-inline-style="inline-af7da65b76">Microsoft Secure Score plus 16 measurable controls evaluated against collected telemetry (NIST/CIS/ISO/GDPR references shown per control)</div>
-        </div>
-        <button className="btn-export" onClick={() => setShowThresholdModal(true)} data-inline-style="inline-8da89a75a7">
-          Configure Thresholds
-        </button>
+      <div className="two-col">
+        <Card title="Control areas"
+          badge={<Badge label={assessment.noData ? "No data" : `${assessment.passed}/${assessment.measured} passing`} tone={assessment.noData ? "neutral" : assessment.score >= 80 ? "good" : assessment.score >= 50 ? "warning" : "error"}/>}
+          action={<button className="btn-export" onClick={()=>setSelectedFw(assessment)}>View all {assessment.total} controls</button>}>
+          <div className="area-list">
+            {areas.map(a => (
+              <div key={a.area} className="area-row">
+                <span>{a.area}</span>
+                {a.score === null
+                  ? <span className="area-none">Not assessed</span>
+                  : <><ProgressBar pct={a.score}/><span className="area-score">{a.score}%</span></>}
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card title="Secure Score" badge={scoreReady ? <Badge label={`${Math.round(secureScore!.currentScore)} of ${Math.round(secureScore!.maxScore)} points`} tone="neutral"/> : undefined}>
+          {!scoreReady
+            ? <EmptyState icon={<Shield size={28}/>} message={secureScore?.error ?? "No Secure Score data yet. Run a collection to load it."}/>
+            : <>
+                <div className="score-now">{secureScore!.percentage}%<span>{scoreTrend.length > 1 ? `was ${scoreTrend[0].value}% at the start of the last ${scoreTrend.length} daily scores` : "latest daily score"}</span></div>
+                <div><LineChart data={scoreTrend} color="var(--accent)"/></div>
+              </>}
+        </Card>
       </div>
+
+      <Card title="Controls to fix"
+        badge={<Badge label={assessment.noData ? "No data" : `${toFix.length} open`} tone={assessment.noData ? "neutral" : toFix.length ? "warning" : "good"}/>}
+        action={
+          <div className="copilot-filters">
+            <button className="btn-export" onClick={() => setShowThresholdModal(true)}>Configure thresholds</button>
+            <ExportDropdown filename="controls-to-fix.csv"
+              rows={toFix.map(c => ({ ID:c.id, Control:c.name, Area:c.area, Found:c.signal, Fix:c.fix, CIS:c.cis, ISO:c.iso, GDPR:c.gdpr }))}/>
+          </div>
+        }>
+        {assessment.noData
+          ? <EmptyState icon={<ShieldAlert size={28}/>} message="No control could be assessed yet. Connect Microsoft Graph in Setup, then run a collection."/>
+          : toFix.length === 0
+            ? <EmptyState icon={<ShieldCheck size={28}/>} message={`All ${assessment.measured} controls Vigil365 could assess pass.${assessment.measured < assessment.total ? ` ${assessment.total - assessment.measured} could not be assessed.` : ""}`}/>
+            : (
+              <div className="tbl-wrap">
+                <table className="data-tbl">
+                  <thead><tr><th scope="col">Control</th><th scope="col">Area</th><th scope="col">What Vigil365 found</th><th scope="col">References</th><th scope="col">Fix</th></tr></thead>
+                  <tbody>
+                    {toFix.map(c => (
+                      <tr key={c.id}>
+                        <td><span className="al-title">{c.name}</span><span className="posture-id">{c.id}</span></td>
+                        <td>{c.area}</td>
+                        <td className="posture-finding">{c.signal}</td>
+                        <td className="al-date">{c.cis} · {c.iso}</td>
+                        <td className="posture-finding">{c.fix} <a className="tbl-link" href={c.link} target="_blank" rel="noopener noreferrer" aria-label={`Fix ${c.name} in Microsoft 365`}>Fix in M365 <ExternalLink size={12} aria-hidden="true"/></a></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+      </Card>
+
+      <div className="ov-more-hdr"><span>More detail</span></div>
 
       <div className="kpi-row kpi-row-4">
         <KpiTile icon={<Shield size={18}/>} label="SECURE SCORE"
@@ -261,27 +315,6 @@ export function CompliancePage({ secureScore, overview, dlpAlerts, purview, mcas
           sub={dlpAlerts?.error?"Needs SecurityAlert.Read.All":"Data loss prevention alerts"} needsPerm={!!dlpAlerts?.error}
           tone={(dlpAlerts?.total??0)===0?"good":"warning"}/>
       </div>
-
-      <Card title="Security Control Areas"
-        badge={<Badge label={assessment.noData ? "No data" : `${assessment.passed}/${assessment.measured} passing`} tone={assessment.noData ? "neutral" : assessment.score >= 80 ? "good" : assessment.score >= 50 ? "warning" : "error"}/>}
-        action={<button className="btn-export" onClick={()=>setSelectedFw(assessment)}>View all 16 controls</button>}>
-        <div className="controls-list controls-list-grid">
-          {controls.map((c,i)=>(
-            <div key={i} className="control-item">
-              <div className="control-head">
-                <span className="control-name">{c.area}</span>
-                <span className="control-score" style={{color:c.score>=80?"var(--status-good-text)":c.score>=60?"var(--status-warn-text)":"var(--status-error-text)"}}>{c.score}%</span>
-              </div>
-              <ProgressBar pct={c.score}/>
-              <div className="control-items">
-                {c.items.map((item,j)=>(
-                  <span key={j} className="control-tag">{item}</span>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </Card>
 
       <div className="sticky-filter-bar filters-bar">
         <label className="search-box">

@@ -36,7 +36,7 @@ const posture = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-const rows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1);
+const rows = () => within(screen.getByRole("table", { name: "Checks" })).getAllByRole("row").slice(1);
 
 beforeEach(() => setEditionMode("Single"));
 afterEach(() => vi.restoreAllMocks());
@@ -71,7 +71,7 @@ describe("PosturePage", () => {
   it("search and the workload filter narrow the table", async () => {
     mockApi({ "GET /api/posture": { body: posture() } });
     render(<PosturePage/>);
-    await screen.findByRole("table");
+    await screen.findByRole("table", { name: "Checks" });
 
     fireEvent.change(screen.getByLabelText("Filter by workload"), { target: { value: "Intune" } });
     expect(rows()).toHaveLength(1);
@@ -88,7 +88,7 @@ describe("PosturePage", () => {
   it("sorts by check name when that header is clicked, and flips on a second click", async () => {
     mockApi({ "GET /api/posture": { body: posture() } });
     render(<PosturePage/>);
-    await screen.findByRole("table");
+    await screen.findByRole("table", { name: "Checks" });
 
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
     expect(screen.getByRole("columnheader", { name: "Check" })).toHaveAttribute("aria-sort", "ascending");
@@ -119,6 +119,26 @@ describe("PosturePage", () => {
     expect(card).toHaveTextContent("Microsoft Entra ID P2");
     expect(card).toHaveTextContent("also in Microsoft 365 E5");
     expect(card).toHaveTextContent("High-risk users and sign-ins are blocked");
+  });
+
+  it("leads with seat use, and shows the largest licences first until asked for all", async () => {
+    const licences = Array.from({ length: 8 }, (_, i) => ({ partNumber: `SKU${i}`, name: `Licence ${i}`, enabled: 10, consumed: i === 7 ? 12 : i === 6 ? 10 : i }));
+    mockApi({ "GET /api/posture": { body: posture({ licences }) } });
+    render(<PosturePage/>);
+    const table = await screen.findByRole("table", { name: "Licence utilisation" });
+    const names = () => within(table).getAllByRole("row").slice(1).map(r => r.textContent);
+    expect(names()).toHaveLength(6);
+    expect(names()[0]).toContain("2 over");
+    expect(names()[1]).toContain("All assigned");
+    expect(names()[2]).toContain("5 spare");
+    fireEvent.click(screen.getByRole("button", { name: "Show all 8 licences" }));
+    expect(names()).toHaveLength(8);
+  });
+
+  it("does not report zero licences when they couldn't be read", async () => {
+    mockApi({ "GET /api/posture": { body: posture({ error: "Permission denied.", licences: [] }) } });
+    render(<PosturePage/>);
+    expect((await screen.findByText("Licences owned")).parentElement).toHaveTextContent("—");
   });
 
   it("says why every check is Unknown when the licences couldn't be read", async () => {

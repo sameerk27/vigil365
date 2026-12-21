@@ -49,11 +49,11 @@ the live page already had elsewhere is moved up, not duplicated.
 | 11 | Email | `/#/email` | Email | **done** | KPI row, alerts by category and Most targeted recipients lead; message volumes and SPF/DKIM/DMARC card omitted (not collected); inline styles removed; verified |
 | 12 | Copilot | `/#/copilot` | Copilot | **done** | KPI row, usage by app and user table match; prompts, oversharing and data-access risk omitted (not collected); verified |
 | 13 | Power Platform | `/#/powerplatform` | Power Platform | **done** | Board layout only: its environment inventory was deliberately removed (`POWER_PLATFORM_ALERTS_PLAN.md`), so alerts fill the same slots; verified |
-| 14 | Compliance | `/#/compliance` | Compliance | pending | |
-| 15 | Licence posture | `/#/posture` | Licence posture | pending | |
-| 16 | Recommendations | `/#/recommendations` | Recommendations | pending | |
+| 14 | Compliance | `/#/compliance` | Compliance | **done** | Control areas, Secure Score trend and controls to fix lead; framework coverage, score by category, gain/effort and drift omitted (not backed); verified |
+| 15 | Licence posture | `/#/posture` | Licence posture | **done** | KPI row and utilisation table lead, licence checks directly below; reclaimable and expiring omitted; verified |
+| 16 | Recommendations | `/#/recommendations` | Recommendations | **done** | One sortable table with expandable detail; points, effort and status omitted (not collected); verified |
 | 17 | Trends & History | `/#/trends` | Trends & History | **done** | 26 inline styles hoisted; `--chart-*` palette; zebra history table; verified |
-| 18 | Reports | `/#/reports` | Reports | pending | |
+| 18 | Reports | `/#/reports` | Reports | **done** | KPI row and schedules lead; delivery history omitted (only the last run is stored); verified |
 | 19 | Service Health | `/#/servicehealth` | Service Health | pending | |
 | 20 | Connectivity | `/#/network` | Connectivity | pending | |
 | 21 | Licenses | `/#/licenses` | Licenses | pending | |
@@ -301,6 +301,51 @@ order instead: KPI row (Open alerts · Open, high · Events in 7 days · Rules o
 (Alerts), then the note about Microsoft's logging delay. Activity and Rules sit under "More
 detail". The audit status line and missing-permission banner stay above the KPI row, so a zero is
 never read as "nothing happened" when the audit log cannot be read.
+
+### 14 — Compliance (done)
+The board (`project/Compliance.dc.html`) is Secure score by category | Framework coverage, Top
+recommendations, then Secure score 90 days | Drift this week. The page now leads with **Control
+areas** (bars) beside **Secure Score** with its daily trend, then **Controls to fix**: each
+assessed control that fails, what was found and the fix. The headline figures, alerts, labels and
+attack simulation sit under "More detail". An area with no data now reads "Not assessed"; it used
+to show a red 0%.
+
+**Divergences (not fabricated):** **Framework coverage** is omitted. Four framework scores were
+removed earlier because they all came from the same 16 controls and looked like separate results;
+the CIS and ISO references stay on each control. **Score by category**, **Gain**, **Effort** and
+**Drift** are not in the Secure Score data the API returns, and the trend is the last 30 daily
+scores, not 90 days.
+
+### 15 — Licence posture (done)
+The board (`project/LicencePosture.dc.html`) is a KPI row (SKUs · Assigned · Reclaimable · Expiring
+60d) above Licence utilisation. The page now leads with **Licences owned**, **Seats assigned**,
+**Licences with spare seats** and **Checks passing**, then **Licence utilisation**. The page's own
+purpose is the licence checks (`LICENSE_POSTURE_PLAN.md`), which the board does not show, so they
+follow under a "Licence checks" divider and the table shows six licences until asked for all.
+
+**Divergences (not fabricated):** **Reclaimable** is omitted: spare seats are counted per licence,
+not totalled, because the list includes free SKUs with very large seat pools and nothing marks a
+licence as free. **Expiring 60d** and the no-sign-in note are not in this API's data.
+
+### 16 — Recommendations (done)
+The board (`project/Recommendations.dc.html`) is a KPI row (Open · Points available · In progress ·
+Completed 30d) above one table. The expanding cards are now that table, sortable, with the reason
+and steps opening under each row. The page also says when one of its three sources could not be
+read; before, a failed source looked like nothing to fix.
+
+**Divergences (not fabricated):** recommendations are worked out on each visit and carry no score
+points, effort or progress, so **Gain**, **Effort**, **Status**, **In progress** and **Completed**
+are omitted. **Critical**, **High** and **Affected** take their places.
+
+### 18 — Reports (done)
+The board (`project/Reports.dc.html`) is a KPI row (Scheduled · Delivered 30d · Recipients ·
+Formats) above Report library, then Recent deliveries. The page now leads with **Scheduled
+reports**, **Recipients**, **Attachments** and **Last sent**, then the schedules, whose last run is
+marked Sent or Not sent with the reason. The digest preview sits under "More detail".
+
+**Divergences (not fabricated):** only each schedule's last run is stored, so **Delivered 30d** and
+**Recent deliveries** are omitted. There is no XLSX format. The **Scope** column is omitted because
+schedules shown always belong to the selected client.
 
 ### 17 — Trends & History (done)
 The page carried 26 raw `style={}` blocks plus two `React.CSSProperties` objects
