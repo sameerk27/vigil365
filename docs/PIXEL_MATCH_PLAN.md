@@ -39,7 +39,7 @@ the live page already had elsewhere is moved up, not duplicated.
 | 1 | Overview | `/#/` | Overview | **done** | Board top rebuilt (hero + 4 KPIs, severity bars + service health, recent-alerts table + collection health); extra cards kept under "More detail"; verified |
 | 2 | Clients | `/#/clients` | Clients | **done** | Board top rebuilt (4 KPIs + per-client portfolio table); secure-score/7-day/service-health columns omitted (not in the rollup API); extras kept under "More detail"; verified |
 | 3 | Alert Queue | `/#/incidents` | Alert Queue | **done** | Table-first; added board Status + Assignee columns (live triage state); KPIs/analytics moved under "More detail"; no bulk-select/pager (no API); verified |
-| 4 | Rules & Notifications | `/#/alertcenter` | Alert Queue (rules) | pending | 6 residual inline styles |
+| 4 | Rules & Notifications | `/#/alertcenter` | Rules & Notifications | **done** | Policies tab rebuilt to board 4-up KPI row + rules table; Channel/Scope columns & Notifications-24h/Channels KPIs omitted (not backed on this tab); verified |
 | 5 | Tenant Activity | `/#/activityfeed` | Tenant Activity | pending | |
 | 6 | Alert triage modal | (modal) | Alert triage drawer | pending | `AlertDetailModal` |
 | 7 | Identity | `/#/identity` | Identity | pending | |
@@ -123,6 +123,27 @@ open work only (resolved alerts are filtered out), and the list is server-capped
 rather than paged. The existing richer filter bar (type, severity, date, search, saved
 presets) is kept. Verified: `tsc` clean, `IncidentsPage` test green, incidents a11y + queue
 completeness e2e green (20 passed), populated screenshot matches the board.
+
+### 4 — Rules & Notifications (done)
+The board (`project/AlertRules.dc.html`) shows what the live page calls the **Policies**
+tab — a four-up KPI row above an alert-rules table. `AlertCenterPage` is tab-based and far
+richer than the board; the default tab is the Alert Queue (board #3), so the rebuild targets
+the Policies tab and the screenshot harness opens it via `afterNav`. The tab's former
+`stat-row-4` of `ui/StatCard`s became a `kpi-row kpi-row-4` of shared `KpiTile`s (the board's
+icon-less KPI-card treatment): **Active rules** (enabled count), **Muted** (disabled count),
+**Fired (7 days)** and **Noisiest** — all computed live from the policy/alert props. The
+"Alert Policies" table already leads with an Enabled toggle and matches the board's rule rows.
+
+**Divergences (not fabricated):** two of the board's KPI tiles — **Notifications 24h** and
+**Channels** (email·Teams·webhook) — are backed by the notification log and settings, which
+load on the **Notifications** tab, not the Policies tab; rather than fetch or invent them here
+the KPI row keeps the two policy-scoped metrics it can back live. The board's rules table also
+shows **Channel** and **Scope** (All users / Admins) columns; the `AlertPolicy` model has no
+per-policy delivery channel (only an optional `notifyEmail` override) and no audience scope,
+so both columns are omitted. The page's extra tabs (Templates, Baseline, Suppressions,
+Notifications, Collection runs, Metrics) are the "keep extras" surface, reached by the inner
+tab bar rather than stacked under a divider. Verified: `tsc` clean, `AlertCenterPage` test
+green (23 passed), populated screenshot matches the board.
 
 ### 17 — Trends & History (done)
 The page carried 26 raw `style={}` blocks plus two `React.CSSProperties` objects

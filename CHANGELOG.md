@@ -33,6 +33,12 @@ version lives in exactly two places — the API's `<Version>` and the client's
   The headline counts and the Defender, incident-trend and MITRE panels move below a "More
   detail" divider. (Bulk select-and-resolve and a numbered pager from the design are not
   included — the queue acts on one alert at a time and lists open work.)
+- **Rules & Notifications rebuilt to the design.** The alert-rules view (the Policies tab) now
+  leads with the design board's four headline figures — active rules, muted rules, rules fired
+  in the last seven days, and the noisiest rule — above the alert-rules table, all computed live
+  from your policies. (The board's "notifications in 24h" and "channels" figures live on the
+  Notifications tab and are not duplicated here; per-rule delivery channel and audience-scope
+  columns are not shown because a rule does not yet carry either.)
 - **Clients rebuilt to the design.** The MSP Clients page now leads with the design board's
   layout: four headline figures (managed tenants, open critical and open high across all
   clients, and clients needing attention) above a worst-posture-first client portfolio table

@@ -5,7 +5,7 @@ import { acApi, recApi, wbApi, useAuth, crossNavigate, consumeNavTab, getSelecte
 import { showToast, showInstallToast } from "../services/toast";
 import { routingApi, queueApi, type TenantRouting } from "../services/tenants";
 import { confirmAction } from "../services/confirm";
-import { DetailField, Card, Badge, EmptyState, ExportDropdown, CopyButton, LoadingSkeleton, TriageSection, SeverityFilter, InlineError, StateMessage, SortTh } from "../components/SharedComponents";
+import { DetailField, Card, Badge, EmptyState, ExportDropdown, CopyButton, LoadingSkeleton, TriageSection, SeverityFilter, InlineError, StateMessage, SortTh, KpiTile } from "../components/SharedComponents";
 import { CollectionStatusBanner } from "../components/CollectionStatusBanner";
 import { CollectionRunHistory } from "../components/CollectionRunHistory";
 import { AlertMetricsTab } from "../components/AlertMetricsTab";
@@ -13,7 +13,7 @@ import { SuppressionRulesTab } from "../components/SuppressionRulesTab";
 import { PolicyDryRun } from "../components/PolicyDryRun";
 import { PolicyPackControls } from "../components/PolicyPackControls";
 import { FilterPresets } from "../components/FilterPresets";
-import { SegmentedTabs, StatCard } from "../components/ui";
+import { SegmentedTabs } from "../components/ui";
 import { BaselineTab } from "../components/BaselineTab";
 import { SystemMetricsTab } from "../components/SystemMetricsTab";
 import { relTime, fmtDate, sevTone, POLICY_CATEGORIES, policyCategoryLabel, severityRank, sevClass } from "../services/utils";
@@ -1112,11 +1112,20 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
         return (
         <>
         <PurviewAuditPanel/>
-        <div className="stat-row-4">
-          <StatCard label="Total policies" value={policies.length} sub={`across ${catCount} categor${catCount === 1 ? "y" : "ies"}`}/>
-          <StatCard label="Enabled" value={enabled} sub={policies.length - enabled > 0 ? `${policies.length - enabled} disabled` : "all active"}/>
-          <StatCard label="Fired (7 days)" value={fired7.length} sub={`${distinctFired} distinct polic${distinctFired === 1 ? "y" : "ies"}`}/>
-          <StatCard label="Noisiest" value={noisiest[1] > 0 ? noisiest[0] : "—"} sub={noisiest[1] > 0 ? `${noisiest[1]} of the ${fired7.length} alerts` : "no alerts in 7 days"}/>
+        {/* Board "Rules & Notifications" leads with a four-up KPI row. Two of the
+            board's tiles (Notifications 24h, Channels) are backed by the
+            notification log/settings, which load on the Notifications tab, not
+            here — so this row keeps the policy-scoped metrics it can back live
+            (see docs/PIXEL_MATCH_PLAN.md). */}
+        <div className="kpi-row kpi-row-4">
+          <KpiTile label="Active rules" value={enabled} tone={enabled > 0 ? "good" : "neutral"}
+            sub={`of ${policies.length} across ${catCount} categor${catCount === 1 ? "y" : "ies"}`}/>
+          <KpiTile label="Muted" value={policies.length - enabled} tone={policies.length - enabled > 0 ? "warning" : "neutral"}
+            sub={policies.length - enabled > 0 ? "not evaluating" : "all active"}/>
+          <KpiTile label="Fired (7 days)" value={fired7.length}
+            sub={`${distinctFired} distinct polic${distinctFired === 1 ? "y" : "ies"}`}/>
+          <KpiTile label="Noisiest" value={noisiest[1] > 0 ? noisiest[0] : "—"}
+            sub={noisiest[1] > 0 ? `${noisiest[1]} of the ${fired7.length} alerts` : "no alerts in 7 days"}/>
         </div>
         <Card title="Alert Policies" badge={<Badge label={`${policies.length} policies`} tone="neutral"/>}
           action={canMutate ? (

@@ -141,13 +141,38 @@ const incidentsApi = () => {
   };
 };
 
-type PageDef = { id: string; route: string; mode?: 'Single' | 'Msp'; role?: 'Admin' | 'Analyst' | 'Viewer'; api?: Record<string, unknown | ((r: Route) => unknown)> };
+// Rules & Notifications (AlertCenter) — the board shows the Policies tab: a
+// four-up KPI row and the alert-rules table. The page defaults to the Alerts
+// tab, so the capture opens Policies via afterNav.
+const alertCenterApi = () => {
+  const cats = ['identity', 'devices', 'email', 'identity', 'compliance', 'identity'];
+  const names = ['Impossible travel', 'Mass download', 'Legacy auth success', 'Privileged role change', 'Risky OAuth consent', 'Inactive admin'];
+  const conds = ['riskLevel >= high and geographies >= 2', 'files >= 100 in 5m', 'protocol = basic', 'global/privileged role assigned', 'unverified app, high scope', 'no sign-in 30 days'];
+  const sevs = ['Critical', 'Critical', 'High', 'High', 'High', 'Low'];
+  const policies = names.map((name, i) => ({
+    id: `pol${i}`, name, enabled: i !== 5, tenantId: null, category: cats[i], condition: conds[i],
+    kind: 'metric', metric: 'count', threshold: i === 1 ? 100 : 1, severity: sevs[i], notifyEmail: '',
+    createdAt: hoursAgo(720), lastTriggered: i < 4 ? hoursAgo(i * 6 + 1) : null, triggerCount: [12, 7, 21, 3, 5, 0][i],
+  }));
+  const triggered = [0, 0, 1, 2, 2, 3].map((p, i) => ({
+    id: `ta${i}`, policyId: `pol${p}`, policyName: names[p], severity: sevs[p].toLowerCase(), category: cats[p],
+    condition: conds[p], metricValue: 3, threshold: 1, triggeredAt: hoursAgo(i * 10 + 1), status: 'new', assignedTo: null, snoozedUntil: null,
+  }));
+  return {
+    'GET /api/alert-policies': policies,
+    'GET /api/triggered-alerts': triggered,
+  };
+};
+
+type PageDef = { id: string; route: string; mode?: 'Single' | 'Msp'; role?: 'Admin' | 'Analyst' | 'Viewer'; api?: Record<string, unknown | ((r: Route) => unknown)>; afterNav?: (page: import('@playwright/test').Page) => Promise<void> };
 
 // Loop-ready list — extend `api` per page as it is pixel-matched.
 const PAGES: PageDef[] = [
   { id: 'overview', route: '/#/overview', api: overviewApi() },
   { id: 'clients', route: '/#/clients', mode: 'Msp', role: 'Admin', api: clientsApi() },
   { id: 'incidents', route: '/#/incidents', api: incidentsApi() },
+  { id: 'alertcenter', route: '/#/alertcenter', api: alertCenterApi(),
+    afterNav: async page => { await page.getByRole('tab', { name: 'Policies' }).click(); } },
   { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries() } },
 ];
 
@@ -167,8 +192,10 @@ for (const p of PAGES) {
   (ENABLED ? test : test.skip)(`screenshot: ${p.id}`, async ({ page }) => {
     await signIn(page, { mode: p.mode ?? 'Single', role: p.role ?? 'Admin', api: p.api });
     await page.goto(p.route);
-    // Let charts and any async section settle before capturing.
     await page.waitForLoadState('networkidle');
+    // Some boards show a non-default inner tab; open it before capturing.
+    if (p.afterNav) await p.afterNav(page);
+    // Let charts and any async section settle before capturing.
     await page.waitForTimeout(400);
     fs.mkdirSync(OUT, { recursive: true });
     await page.screenshot({ path: path.join(OUT, `${p.id}.png`), fullPage: true });
