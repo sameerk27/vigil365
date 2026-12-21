@@ -164,6 +164,27 @@ const alertCenterApi = () => {
   };
 };
 
+// Tenant Activity — a unified audit/sign-in feed. The board also shows a KPI row
+// (events 24h, admin actions, risky actions, sign-ins) the audit-events API does
+// not aggregate, so only the feed table is matched (docs/PIXEL_MATCH_PLAN.md).
+const activityApi = () => {
+  const rows = [
+    { actor: 'j.okafor',    activity: 'Sign-in (risky)',    category: 'SignIn',         target: 'Entra ID · Lagos NG',             result: 'flagged', h: 0.2 },
+    { actor: 'a.reeve',     activity: 'Assigned role',       category: 'RoleManagement', target: 'Security Reader → k.wallace',      result: 'success', h: 0.3 },
+    { actor: 'svc-billing', activity: 'Legacy auth',         category: 'SignIn',         target: 'IMAP · 185.x.x.x',                result: 'blocked', h: 0.6 },
+    { actor: 'm.santos',    activity: 'Consent granted',     category: 'ApplicationManagement', target: "OAuth app 'Mailgun'",       result: 'success', h: 1 },
+    { actor: 's.khan',      activity: 'Changed CA policy',   category: 'Policy',         target: 'Require MFA for admins',          result: 'success', h: 1.5 },
+    { actor: 't.nguyen',    activity: 'Shared file',         category: 'SharePoint',     target: 'Anonymous link · Q3.xlsx',        result: 'success', h: 2 },
+    { actor: 'system',      activity: 'Collection run',      category: 'System',         target: '2,140 objects',                   result: 'partial', h: 2.5 },
+  ];
+  const items = rows.map((r, i) => ({
+    id: i + 1, activity: r.activity, category: r.category, source: 'directoryAudit',
+    actorUpn: r.actor === 'system' ? undefined : `${r.actor}@contoso.test`, actorApp: r.actor === 'system' ? 'Vigil365 collector' : undefined,
+    targetName: r.target, result: r.result, occurredAt: hoursAgo(r.h),
+  }));
+  return { 'GET /api/audit-events': { total: items.length, page: 1, pageSize: 50, items } };
+};
+
 type PageDef = { id: string; route: string; mode?: 'Single' | 'Msp'; role?: 'Admin' | 'Analyst' | 'Viewer'; api?: Record<string, unknown | ((r: Route) => unknown)>; afterNav?: (page: import('@playwright/test').Page) => Promise<void> };
 
 // Loop-ready list — extend `api` per page as it is pixel-matched.
@@ -173,6 +194,7 @@ const PAGES: PageDef[] = [
   { id: 'incidents', route: '/#/incidents', api: incidentsApi() },
   { id: 'alertcenter', route: '/#/alertcenter', api: alertCenterApi(),
     afterNav: async page => { await page.getByRole('tab', { name: 'Policies' }).click(); } },
+  { id: 'activityfeed', route: '/#/activityfeed', api: activityApi() },
   { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries() } },
 ];
 

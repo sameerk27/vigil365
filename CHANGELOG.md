@@ -33,6 +33,13 @@ version lives in exactly two places — the API's `<Version>` and the client's
   The headline counts and the Defender, incident-trend and MITRE panels move below a "More
   detail" divider. (Bulk select-and-resolve and a numbered pager from the design are not
   included — the queue acts on one alert at a time and lists open work.)
+- **Tenant Activity matched to the design.** The audit feed now follows the design board's
+  column order (time, actor, action, target, result) and its result labels carry the full
+  status vocabulary — success, blocked, partial and flagged each read in their own colour
+  rather than a flat pass/fail. The event category stays as an extra column. (The board's
+  headline event counts are not shown: the audit feed is returned a page at a time with no
+  per-category totals, so showing them would mean either a server change or a misleading count
+  of one page.)
 - **Rules & Notifications rebuilt to the design.** The alert-rules view (the Policies tab) now
   leads with the design board's four headline figures — active rules, muted rules, rules fired
   in the last seven days, and the noisiest rule — above the alert-rules table, all computed live

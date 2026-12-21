@@ -3,7 +3,21 @@ import { Search, ListChecks, User, AppWindow } from "lucide-react";
 import { apiBase, apiFetch } from "../services/api";
 import { relTime, fmtDate } from "../services/utils";
 import { Card, Badge, EmptyState, LoadingSkeleton, ExportDropdown } from "../components/SharedComponents";
+import type { Tone } from "../services/types";
 import { ACTIVITY_SOURCES } from "../services/purview";
+
+/**
+ * The audit `result` is a free-text string from Microsoft; map the values we see
+ * to the board's richer status vocabulary (success / blocked / partial / else)
+ * rather than a flat pass/fail. Unknown strings fall through to error so a
+ * genuine failure is never dressed up as benign.
+ */
+function resultTone(result: string): Tone {
+  const r = result.toLowerCase();
+  if (r === "success" || r === "succeeded") return "good";
+  if (r.includes("block") || r.includes("partial") || r.includes("pending")) return "warning";
+  return "error";
+}
 
 type AuditEventRow = {
   id: number;
@@ -101,26 +115,28 @@ export function ActivityFeedPage() {
           <>
             <div className="tbl-wrap">
               <table className="data-tbl">
+                {/* Column order follows the board (Time · Actor · Action · Target · Result);
+                    the live Category facet is kept as an extra fourth column. */}
                 <thead>
                   <tr>
-                    <th scope="col">When</th><th scope="col">Activity</th><th scope="col">Category</th>
-                    <th scope="col">Actor</th><th scope="col">Target</th><th scope="col">Result</th>
+                    <th scope="col">When</th><th scope="col">Actor</th><th scope="col">Activity</th>
+                    <th scope="col">Category</th><th scope="col">Target</th><th scope="col">Result</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.items.map(e => (
                     <tr key={e.id}>
                       <td className="al-date" title={fmtDate(e.occurredAt)}>{relTime(e.occurredAt) || fmtDate(e.occurredAt)}</td>
-                      <td data-inline-style="inline-3d9df89ef8">{e.activity}</td>
-                      <td className="al-date">{e.category ?? "—"}</td>
                       <td className="al-date">
                         <span data-inline-style="inline-8657467ca0">
                           {e.actorUpn ? <User size={11}/> : e.actorApp ? <AppWindow size={11}/> : null}
                           {e.actorUpn ?? e.actorApp ?? "—"}
                         </span>
                       </td>
+                      <td data-inline-style="inline-3d9df89ef8">{e.activity}</td>
+                      <td className="al-date">{e.category ?? "—"}</td>
                       <td className="al-date trunc" title={e.targetName ?? undefined}>{e.targetName ?? "—"}</td>
-                      <td>{e.result ? <Badge label={e.result} tone={e.result === "success" ? "good" : "error"}/> : "—"}</td>
+                      <td>{e.result ? <Badge label={e.result} tone={resultTone(e.result)}/> : "—"}</td>
                     </tr>
                   ))}
                 </tbody>

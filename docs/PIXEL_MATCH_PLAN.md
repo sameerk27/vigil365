@@ -40,7 +40,7 @@ the live page already had elsewhere is moved up, not duplicated.
 | 2 | Clients | `/#/clients` | Clients | **done** | Board top rebuilt (4 KPIs + per-client portfolio table); secure-score/7-day/service-health columns omitted (not in the rollup API); extras kept under "More detail"; verified |
 | 3 | Alert Queue | `/#/incidents` | Alert Queue | **done** | Table-first; added board Status + Assignee columns (live triage state); KPIs/analytics moved under "More detail"; no bulk-select/pager (no API); verified |
 | 4 | Rules & Notifications | `/#/alertcenter` | Rules & Notifications | **done** | Policies tab rebuilt to board 4-up KPI row + rules table; Channel/Scope columns & Notifications-24h/Channels KPIs omitted (not backed on this tab); verified |
-| 5 | Tenant Activity | `/#/activityfeed` | Tenant Activity | pending | |
+| 5 | Tenant Activity | `/#/activityfeed` | Tenant Activity | **done** | Feed table matched (board column order + richer Result chips); 4-up KPI row omitted (audit-events API returns no aggregates); verified |
 | 6 | Alert triage modal | (modal) | Alert triage drawer | pending | `AlertDetailModal` |
 | 7 | Identity | `/#/identity` | Identity | pending | |
 | 8 | Sign-in Locations | `/#/signinmap` | Sign-in Locations | pending | |
@@ -144,6 +144,22 @@ so both columns are omitted. The page's extra tabs (Templates, Baseline, Suppres
 Notifications, Collection runs, Metrics) are the "keep extras" surface, reached by the inner
 tab bar rather than stacked under a divider. Verified: `tsc` clean, `AlertCenterPage` test
 green (23 passed), populated screenshot matches the board.
+
+### 5 — Tenant Activity (done)
+`ActivityFeedPage` already carried the board's shell and audit-feed table
+(`project/TenantActivity.dc.html`). Two faithful changes bring it to parity: the feed
+columns are reordered to the board's **Time · Actor · Action · Target · Result** (the live
+**Category** facet is kept as an extra fourth column), and the **Result** chip is mapped to
+the board's four-state vocabulary — success → good, blocked/partial/pending → warning, and
+anything else (failure, flagged) → error — from the real audit `result` string, replacing the
+flat pass/fail badge.
+
+**Divergences (not fabricated):** the board's four-up KPI row — **Events 24h**, **Admin
+actions**, **Risky actions**, **Sign-ins** — is omitted. `/api/audit-events` returns a `total`
+and one page of rows, with **no per-category aggregates**; the three categorical tiles cannot
+be computed without either new server aggregation or counting a single 50-row page as the
+whole, so the page shows the real feed and its `total`-backed range count instead. Verified:
+`tsc` clean, Tenant Activity e2e green, populated screenshot matches the board.
 
 ### 17 — Trends & History (done)
 The page carried 26 raw `style={}` blocks plus two `React.CSSProperties` objects
