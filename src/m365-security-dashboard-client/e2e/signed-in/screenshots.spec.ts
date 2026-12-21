@@ -238,6 +238,22 @@ const signinApi = () => {
   };
 };
 
+// Conditional Access — board KPI row (Policies/Report-only/.../Coverage gaps)
+// above the policies table. Coverage gaps is derived from enabled controls.
+const conditionalAccessApi = () => {
+  const policies = [
+    { name: 'Require MFA — all users', state: 'enabled', inclUsers: 'All', exclUsers: 'None', apps: 'All apps', controls: ['mfa'] },
+    { name: 'Require MFA — admins', state: 'enabled', inclUsers: 'Directory roles', exclUsers: 'None', apps: 'All apps', controls: ['mfa'] },
+    { name: 'Block legacy authentication', state: 'enabled', inclUsers: 'All', exclUsers: 'Break-glass', apps: 'All apps', controls: ['block'] },
+    { name: 'Require compliant device', state: 'enabledForReportingButNotEnforced', inclUsers: 'All', exclUsers: 'None', apps: 'O365', controls: ['compliantDevice'] },
+    { name: 'Risk-based sign-in', state: 'enabledForReportingButNotEnforced', inclUsers: 'All', exclUsers: 'None', apps: 'All apps', controls: ['mfa', 'block'] },
+    { name: 'Block from unmanaged — SPO', state: 'disabled', inclUsers: 'All', exclUsers: 'None', apps: 'SharePoint', controls: ['approvedApplication'] },
+  ];
+  return {
+    'GET /api/dashboard/conditional-access': { configured: true, enabled: 3, disabled: 1, reportOnly: 2, policies },
+  };
+};
+
 type PageDef = { id: string; route: string; mode?: 'Single' | 'Msp'; role?: 'Admin' | 'Analyst' | 'Viewer'; api?: Record<string, unknown | ((r: Route) => unknown)>; afterNav?: (page: import('@playwright/test').Page) => Promise<void> };
 
 // Loop-ready list — extend `api` per page as it is pixel-matched.
@@ -250,6 +266,7 @@ const PAGES: PageDef[] = [
   { id: 'activityfeed', route: '/#/activityfeed', api: activityApi() },
   { id: 'identity', route: '/#/identity', api: identityApi() },
   { id: 'signinmap', route: '/#/signinmap', api: signinApi() },
+  { id: 'conditionalaccess', route: '/#/conditionalaccess', api: conditionalAccessApi() },
   { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries() } },
 ];
 

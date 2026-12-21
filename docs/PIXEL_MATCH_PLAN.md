@@ -44,7 +44,7 @@ the live page already had elsewhere is moved up, not duplicated.
 | 6 | Alert triage modal | (modal) | Alert triage drawer | **matched to data** | `AlertDetailModal` already surfaces every backed field; drawer's remediation actions / sign-in timeline / run provenance need write-back + data the model lacks — see log; flagged to user |
 | 7 | Identity | `/#/identity` | Identity | **done** | KPI row → Users/Guests/Privileged/Stale; MFA + Privileged promoted to lead two-col; rest under "More detail"; per-role PIM status & guest-risky/capable/passwordless omitted (not collected); verified |
 | 8 | Sign-in Locations | `/#/signinmap` | Sign-in Locations | **done** | Two-col location cards lead (board has no KPI strip); KPIs moved under "More detail"; geographic map & Normal/Risky/Review assessment omitted (no coordinates / risk signal); verified |
-| 9 | Conditional Access | `/#/conditionalaccess` | Conditional Access | pending | |
+| 9 | Conditional Access | `/#/conditionalaccess` | Conditional Access | **done** | KPI row → Policies/Report-only/Enabled/Coverage-gaps (gaps derived live); policies table already matched; "Legacy auth blocked" KPI omitted (no client-app-type signal); verified |
 | 10 | Devices | `/#/devices` | Devices | pending | 3 residual inline styles |
 | 11 | Email | `/#/email` | Email | pending | |
 | 12 | Copilot | `/#/copilot` | Copilot | pending | already on `ui/` |
@@ -226,6 +226,22 @@ positions. The board's **Assessment** column (Normal / Risky / Review) needs a p
 risk signal that a sign-in record does not carry (only `success`), so it is omitted; the kept
 table shows the real failure count per country, and the recent-activity feed shows success/
 failed per event. Verified: `tsc` clean, screenshot matches the board's layout.
+
+### 9 — Conditional Access (done)
+The board (`project/ConditionalAccess.dc.html`) is a KPI row (Policies · Report-only · Legacy
+auth blocked · Coverage gaps) above a policies table and a gaps note. `ConditionalAccessPage`'s
+policies table already matched (Policy · State · Scope · Apps · Controls). The KPI row was
+reordered/relabelled to the board: **Policies** (total), **Report-only**, **Enabled**, and
+**Coverage gaps** — the last derived live as the count of the three recommended controls (MFA,
+compliant-device, approved-app) not enforced by any *enabled* policy, the same measure the
+kept **Control Coverage Analysis** card computes.
+
+**Divergences (not fabricated):** the board's **Legacy auth blocked** (Yes/No) tile is omitted —
+a CA policy here carries no client-app-type condition, so whether legacy auth is blocked cannot
+be read reliably; the backed **Enabled** count stands in that slot. The board's narrative gaps
+**note** ("3 gaps: …") is represented by the Control Coverage Analysis card, which lists each
+recommended control and how many enabled policies enforce it, rather than a hand-written
+sentence. Verified: `tsc` clean, screenshot matches the board.
 
 ### 17 — Trends & History (done)
 The page carried 26 raw `style={}` blocks plus two `React.CSSProperties` objects

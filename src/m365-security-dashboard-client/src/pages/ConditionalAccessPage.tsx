@@ -21,6 +21,17 @@ export function ConditionalAccessPage({ data }: { data: ConditionalAccessData|nu
     return items;
   }, [data, stateFilter, policySearch]);
 
+  // Coverage gaps = recommended controls not enforced by any *enabled* policy —
+  // the same measure the Control Coverage Analysis card below computes, surfaced
+  // as the board's headline "Coverage gaps" figure. (The board's "Legacy auth
+  // blocked" tile has no backing: a CA policy here carries no client-app-type
+  // condition, so whether legacy auth is blocked can't be read reliably.)
+  const RECOMMENDED_CONTROLS = ["mfa", "compliantDevice", "approvedApplication"];
+  const coverageGaps = useMemo(
+    () => !data ? 0 : RECOMMENDED_CONTROLS.filter(c =>
+      data.policies.filter(p => p.controls.includes(c) && p.state === "enabled").length === 0).length,
+    [data]);
+
   return (
     <div className="page">
       {selectedPolicy && (
@@ -45,19 +56,21 @@ export function ConditionalAccessPage({ data }: { data: ConditionalAccessData|nu
           )}
         </DetailModal>
       )}
+      {/* Board order: Policies · Report-only · (Legacy auth blocked) · Coverage
+          gaps. "Legacy auth blocked" is not backed, so the Enabled count stands
+          in that slot; the rest are the board's, computed live. */}
       <div className="kpi-row kpi-row-4">
-        <KpiTile icon={<ShieldCheck size={18}/>} label="ENABLED POLICIES" value={data?.enabled??"—"}
-          sub="Actively enforced" tone={(data?.enabled??0)>0?"good":"warning"}
-          active={stateFilter==="enabled"} onClick={()=>{setPolicySearch("");setStateFilter(stateFilter==="enabled"?"":"enabled");}}/>
-        <KpiTile icon={<Eye size={18}/>} label="REPORT ONLY" value={data?.reportOnly??"—"}
-          sub="Not yet enforced" tone={(data?.reportOnly??0)>0?"info":"neutral"}
-          active={stateFilter==="enabledForReportingButNotEnforced"} onClick={()=>{setPolicySearch("");setStateFilter(stateFilter==="enabledForReportingButNotEnforced"?"":"enabledForReportingButNotEnforced");}}/>
-        <KpiTile icon={<ShieldOff size={18}/>} label="DISABLED" value={data?.disabled??"—"}
-          sub="Not active" tone={(data?.disabled??0)>0?"warning":"good"}
-          active={stateFilter==="disabled"} onClick={()=>{setPolicySearch("");setStateFilter(stateFilter==="disabled"?"":"disabled");}}/>
-        <KpiTile icon={<Shield size={18}/>} label="TOTAL POLICIES" value={total}
+        <KpiTile icon={<Shield size={18}/>} label="Policies" value={total}
           sub="All CA policies" tone={total>0?"neutral":"warning"}
           active={!stateFilter&&!policySearch} onClick={()=>{setPolicySearch("");setStateFilter("");}}/>
+        <KpiTile icon={<Eye size={18}/>} label="Report-only" value={data?.reportOnly??"—"}
+          sub="Not yet enforced" tone={(data?.reportOnly??0)>0?"warning":"neutral"}
+          active={stateFilter==="enabledForReportingButNotEnforced"} onClick={()=>{setPolicySearch("");setStateFilter(stateFilter==="enabledForReportingButNotEnforced"?"":"enabledForReportingButNotEnforced");}}/>
+        <KpiTile icon={<ShieldCheck size={18}/>} label="Enabled" value={data?.enabled??"—"}
+          sub="Actively enforced" tone={(data?.enabled??0)>0?"good":"warning"}
+          active={stateFilter==="enabled"} onClick={()=>{setPolicySearch("");setStateFilter(stateFilter==="enabled"?"":"enabled");}}/>
+        <KpiTile icon={<ShieldOff size={18}/>} label="Coverage gaps" value={data?coverageGaps:"—"}
+          sub="Recommended controls unenforced" tone={coverageGaps>0?"error":"good"}/>
       </div>
 
       <Card title="Conditional Access Policies"

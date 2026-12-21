@@ -33,6 +33,11 @@ version lives in exactly two places — the API's `<Version>` and the client's
   The headline counts and the Defender, incident-trend and MITRE panels move below a "More
   detail" divider. (Bulk select-and-resolve and a numbered pager from the design are not
   included — the queue acts on one alert at a time and lists open work.)
+- **Conditional Access rebuilt to the design.** The headline figures now read Policies,
+  Report-only, Enabled and Coverage gaps — the last counting the recommended controls (MFA,
+  compliant device, approved app) that no enabled policy enforces — above the policies table.
+  (The board's "legacy auth blocked" figure is not shown: a policy record does not say whether
+  it targets legacy authentication, so it cannot be determined reliably.)
 - **Sign-in Locations follows the design layout.** The by-country and recent-activity cards now
   lead the page, matching the board, with the headline counts moved under a "More detail"
   divider. (The board's world map and its per-location risk assessment are not shown — Vigil365
