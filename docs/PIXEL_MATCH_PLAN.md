@@ -54,9 +54,9 @@ the live page already had elsewhere is moved up, not duplicated.
 | 16 | Recommendations | `/#/recommendations` | Recommendations | **done** | One sortable table with expandable detail; points, effort and status omitted (not collected); verified |
 | 17 | Trends & History | `/#/trends` | Trends & History | **done** | 26 inline styles hoisted; `--chart-*` palette; zebra history table; verified |
 | 18 | Reports | `/#/reports` | Reports | **done** | KPI row and schedules lead; delivery history omitted (only the last run is stored); verified |
-| 19 | Service Health | `/#/servicehealth` | Service Health | pending | |
-| 20 | Connectivity | `/#/network` | Connectivity | pending | |
-| 21 | Licenses | `/#/licenses` | Licenses | pending | |
+| 19 | Service Health | `/#/servicehealth` | Service Health | **done** | KPI row, status tiles and issue table match; resolved issues and "Investigating" status omitted (not kept); verified |
+| 20 | Connectivity | `/#/network` | Connectivity | **done** | Board layout only: endpoint checks and latency are not measured, so sign-ins by app take their place; verified |
+| 21 | Licenses | `/#/licenses` | Licenses | **done** | KPI row and inventory table match; monthly change and expiry omitted (not collected); verified |
 | 22 | User Management | `/#/users` | User Management | pending | |
 | 23 | Setup / App Config | `/#/setup` | Setup / App Config | pending | |
 
@@ -324,8 +324,9 @@ purpose is the licence checks (`LICENSE_POSTURE_PLAN.md`), which the board does 
 follow under a "Licence checks" divider and the table shows six licences until asked for all.
 
 **Divergences (not fabricated):** **Reclaimable** is omitted: spare seats are counted per licence,
-not totalled, because the list includes free SKUs with very large seat pools and nothing marks a
-licence as free. **Expiring 60d** and the no-sign-in note are not in this API's data.
+not totalled, because `/api/posture` includes free licences with very large seat pools. The Licenses
+API already separates those (`LicenseSkus.IsFree`), so a total is possible once this API does too.
+**Expiring 60d** and the no-sign-in note are not in this API's data.
 
 ### 16 — Recommendations (done)
 The board (`project/Recommendations.dc.html`) is a KPI row (Open · Points available · In progress ·
@@ -357,3 +358,32 @@ to `--r-tile`/`--r-card`. All behaviour, text, data, exports and the print layou
 unchanged. Verified: `tsc` clean, `TrendsPage` test green, dev screenshot matches the
 pre-change baseline, and zero raw `style={` remain in the file. No board block needed
 data the snapshot API lacks, so nothing was fabricated.
+
+### 19 — Service Health (done)
+The board (`project/ServiceHealth.dc.html`) is a KPI row (Workloads · Healthy · Advisories ·
+Incidents), Workload status tiles, then a table of issues. The page now has the same three parts.
+Incident or advisory comes from Microsoft's classification, which the collector stores as High or
+Medium. The service comes from the name the collector puts before each title, so an Exchange issue
+that mentions Teams no longer marks Teams as affected, and a service outside the fixed eight gets
+its own tile. If the data has not loaded, the page says the status is unknown.
+
+**Divergences (not fabricated):** tiles read **No open issue**, not Healthy, because Vigil365 only
+reads issues. **Investigating** and **Resolved** are omitted: Microsoft's progress status is not
+returned and closed issues are not listed. **Updated** is **Started**, the date that is stored.
+
+### 20 — Connectivity (done)
+The board (`project/Connectivity.dc.html`) is endpoint checks: Endpoints · Reachable · Degraded ·
+Avg latency above a table of hostnames. **Vigil365 does not test endpoints**, so none of that is
+shown. The same layout carries what is known: recent sign-ins, succeeded, failed and open service
+issues, above **Sign-ins by app** with failures first. The page says it does not measure the
+network and links to Microsoft's connectivity test. "Reachable" labels based on sign-ins are gone.
+
+### 21 — Licenses (done)
+The board (`project/Licenses.dc.html`) is a KPI row (Total seats · Assigned · Available · Monthly
+change) above Licence inventory. The page now matches, with free and trial licences listed below
+the table and kept out of the totals. Inactive users and password expiry sit under "More detail".
+
+**Divergences (not fabricated):** **Monthly change** is omitted (no licence history is kept) and
+**Inactive users** takes its place. The **Expires** status is not in the data, so the last column
+shows spare seats. The API lists at most 20 inactive users and counts that list, so a full list
+now shows as "20+".

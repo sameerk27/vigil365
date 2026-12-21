@@ -227,6 +227,12 @@ export function countryFlag(country?: string): string {
     ?? (key.length === 2 ? key.toUpperCase() : "");
 }
 
+/** How a licence's seats are used, in the same words on Licenses and Licence posture. */
+export const seatUse = (l: { enabled: number; consumed: number }): { label: string; tone: Tone } =>
+  l.consumed > l.enabled ? { label: `${l.consumed - l.enabled} over`, tone: "error" }
+    : l.consumed === l.enabled ? { label: "All assigned", tone: "good" }
+    : { label: `${l.enabled - l.consumed} spare`, tone: "warning" };
+
 export function expiryChip(days: number): { label: string; cls: string } {
   if (days < 0) return { label: `Expired ${Math.abs(days)}d ago`, cls: "expiry-expired" };
   if (days === 0) return { label: "Expires today", cls: "expiry-critical" };

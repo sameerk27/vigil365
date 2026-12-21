@@ -183,3 +183,26 @@ test('Power Platform alerts, activity and rules, with a permission missing', asy
   await expect(page.getByRole('alert').filter({ hasText: 'need one more permission' })).toBeVisible();
   expect(await axeViolations(page, 'main')).toBe('');
 });
+
+test('M365 Health: service issues, app sign-ins and the licence inventory', async ({ page }) => {
+  await signIn(page, single({
+    'GET /api/dashboard/servicehealth': { total: 2, issues: [
+      { title: 'Exchange Online: Shared mailboxes fail to open', severity: 'High', detectedAt: '2026-10-02T08:00:00Z' },
+      { title: 'Power BI: Reports load slowly', severity: 'Medium', detectedAt: '2026-10-01T08:00:00Z' },
+    ] },
+    'GET /api/dashboard/signin-locations': { configured: true, total: 2, countries: 1, failures: 1, byCountry: [], recent: [
+      { upn: 'megan@contoso.test', app: 'Microsoft Teams', created: '2026-10-02T08:00:00Z', city: 'London', country: 'GB', success: true },
+      { upn: 'alex@contoso.test', app: 'SharePoint Online', created: '2026-10-02T07:00:00Z', city: 'London', country: 'GB', success: false },
+    ] },
+    'GET /api/dashboard/licenses': { configured: true, totalPurchased: 40, totalConsumed: 26, skus: [{ name: 'SPE_E3', purchased: 40, consumed: 26, available: 14 }], freeSkus: [{ name: 'FLOW_FREE', consumed: 3 }] },
+  }));
+  await page.goto('/#/servicehealth');
+  await expect(page.getByText('Shared mailboxes fail to open')).toBeVisible();
+  expect(await axeViolations(page, 'main')).toBe('');
+  await page.goto('/#/network');
+  await expect(page.getByRole('table', { name: 'Sign-ins by app' })).toBeVisible();
+  expect(await axeViolations(page, 'main')).toBe('');
+  await page.goto('/#/licenses');
+  await expect(page.getByRole('table', { name: 'Licence inventory' })).toBeVisible();
+  expect(await axeViolations(page, 'main')).toBe('');
+});

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Search, ShieldCheck, Download, RefreshCw, AlertTriangle } from "lucide-react";
 import { apiBase, apiFetch, clientFileName } from "../services/api";
 import { showToast } from "../services/toast";
+import { seatUse } from "../services/utils";
 import { Card, Badge, EmptyState, LoadingSkeleton, ExportDropdown, KpiTile, DetailModal, RelativeTime, SortTh } from "../components/SharedComponents";
 import type { Tone } from "../services/types";
 
@@ -51,11 +52,6 @@ const licenceCell = (f: PostureFinding) =>
 
 /** Licences listed before "Show all": free SKUs can make the list long, and the checks sit below it. */
 const LICENCE_ROWS = 6;
-
-const seatUse = (l: { enabled: number; consumed: number }): { label: string; tone: Tone } =>
-  l.consumed > l.enabled ? { label: `${l.consumed - l.enabled} over`, tone: "error" }
-    : l.consumed === l.enabled ? { label: "All assigned", tone: "good" }
-    : { label: `${l.enabled - l.consumed} spare`, tone: "warning" };
 
 type SortCol = "status" | "title" | "workload";
 

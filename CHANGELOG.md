@@ -33,6 +33,10 @@ version lives in exactly two places — the API's `<Version>` and the client's
   The headline counts and the Defender, incident-trend and MITRE panels move below a "More
   detail" divider. (Bulk select-and-resolve and a numbered pager from the design are not
   included — the queue acts on one alert at a time and lists open work.)
+- **The M365 Health and Licenses pages follow the design.** Service Health leads with a tile per
+  service and one table of open issues. Connectivity leads with sign-ins by app, failures first.
+  Licenses leads with seat totals and a sortable inventory. (Endpoint latency, licence expiry and
+  monthly change from the boards are not shown because Vigil365 does not collect them.)
 - **The Posture pages follow the design.** Compliance leads with control areas, the Secure Score
   trend and a table of controls to fix. Licence posture leads with licence use, then its checks.
   Recommendations is now one sortable table, with the reason and steps under each row. Reports
@@ -99,6 +103,11 @@ version lives in exactly two places — the API's `<Version>` and the client's
   history table reads as a zebra data grid. No change to the figures, exports or behaviour.
 
 ### Fixed
+- **Service Health no longer blames the wrong service.** It now goes by the service Microsoft
+  names, not words in the title, and shows services outside its fixed list when they have an issue.
+- **Service Health and Connectivity no longer say all is well when the data hasn't loaded.**
+- **Licenses shows "20+" when its inactive or password lists are full.** They stop at 20 users, and
+  the page used to give that as the exact count.
 - **Compliance no longer scores an area 0% when it has no data for it.** It now says "Not assessed".
 - **Recommendations says when a source could not be read.** A failed Conditional Access or sharing
   check used to look like nothing to fix.

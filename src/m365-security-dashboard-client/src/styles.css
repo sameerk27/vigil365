@@ -2706,3 +2706,15 @@ button.countdown-chip:hover { color: var(--color-text); }
 .report-actions-cell .icon-btn { display: inline-flex; vertical-align: middle; align-items: center; justify-content: center; height: 28px; min-width: 28px; margin-left: 4px; padding: 0 8px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); color: var(--color-text-secondary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .report-actions-cell .icon-btn:hover { background: var(--color-raised); }
 .report-actions-cell .icon-btn:disabled { opacity: .45; cursor: default; }
+
+/* ── M365 Health pages matched to the design boards ── */
+.svc-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.svc-tile { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid var(--color-border-subtle); border-radius: 10px; background: var(--color-raised); font-size: 12.5px; }
+.svc-tile .svc-name { flex: 1; min-width: 0; font-weight: 600; color: var(--color-text); }
+.svc-tile .svc-state { font-size: 11px; font-weight: 600; color: var(--status-good-text); }
+.svc-tile.is-warning { background: var(--status-warn-bg); border-color: var(--status-warn-border); }
+.svc-tile.is-warning .svc-state { color: var(--status-warn-text); }
+.svc-tile.is-error { background: var(--status-error-bg); border-color: var(--status-error-border); }
+.svc-tile.is-error .svc-state { color: var(--status-error-text); }
+@media (max-width: 900px) { .svc-tiles { grid-template-columns: 1fr; } }
+.lic-free { margin: 12px 0 0; font-size: 12px; line-height: 1.55; color: var(--color-muted); }

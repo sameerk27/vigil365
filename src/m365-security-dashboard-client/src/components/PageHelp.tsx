@@ -67,7 +67,7 @@ const HELP: Partial<Record<NavPage, HelpEntry>> = {
     links: [{ label: "M365 service health", url: "https://admin.microsoft.com/#/servicehealth" }],
   },
   licenses: {
-    what: "License SKU consumption, inactive users, and expiring/expired passwords.",
+    what: "Paid licences and how many seats are assigned, users who haven't signed in for 90 days, and passwords due to expire.",
   },
   copilot: {
     what: "Who holds a Microsoft 365 Copilot licence, who used it in the last 28 days and in which apps, and how many paid seats do nothing. From Microsoft's Copilot usage report, which lags a day or two.",

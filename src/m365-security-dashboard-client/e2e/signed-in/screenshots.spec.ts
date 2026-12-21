@@ -315,6 +315,30 @@ const reportsApi = () => {
   };
 };
 
+// M365 Health — the issue list as the collector stores it ("Service: title").
+const healthIssues = () => ({ total: 3, issues: [
+  { title: 'Microsoft Teams: Messages are delayed for some users', severity: 'Medium', detectedAt: hoursAgo(5), description: 'Users may see chat messages arrive late.' },
+  { title: 'Exchange Online: Users cannot open shared mailboxes', severity: 'High', detectedAt: hoursAgo(2), description: 'Shared mailboxes fail to load in Outlook.' },
+  { title: 'Power BI: Reports load slowly', severity: 'Medium', detectedAt: hoursAgo(30) },
+] });
+const connectivityApi = () => {
+  const apps = ['Microsoft Teams', 'Office 365 Exchange Online', 'Microsoft Azure CLI', 'SharePoint Online'];
+  return {
+    'GET /api/dashboard/servicehealth': healthIssues(),
+    'GET /api/dashboard/signin-locations': { configured: true, total: 100, countries: 3, failures: 6, byCountry: [],
+      recent: Array.from({ length: 20 }, (_, i) => ({ upn: `user${i}@contoso.test`, app: apps[i % 4], created: hoursAgo(i / 3), city: 'London', country: 'GB', success: i % 4 !== 2 && i !== 5 })) },
+  };
+};
+const licensesApi = () => ({
+  'GET /api/dashboard/licenses': { configured: true, totalPurchased: 860, totalConsumed: 804,
+    skus: [['SPE_E3', 640, 598], ['SPE_E5', 180, 180], ['VISIOCLIENT', 40, 26]].map(([name, purchased, consumed]) => ({ name, purchased, consumed, available: Number(purchased) - Number(consumed) })),
+    freeSkus: [{ name: 'FLOW_FREE', consumed: 212 }] },
+  'GET /api/dashboard/inactive-users': { configured: true, inactive90Count: 20, neverSignedInCount: 2, totalUsers: 804, neverSignedIn: [],
+    inactive90: Array.from({ length: 20 }, (_, i) => ({ upn: `leaver${i}@contoso.test`, name: `Leaver ${i}`, lastSignIn: i < 2 ? null : hoursAgo(24 * (200 - i)), hasLicense: i % 2 === 0, daysSince: i < 2 ? -1 : 200 - i })) },
+  'GET /api/dashboard/password-expiry': { configured: true, expiringSoonCount: 1, expiredCount: 1, neverExpiresCount: 10, totalUsers: 804, neverExpire: [],
+    expiringSoon: [{ upn: 'megan@contoso.test', daysUntilExpiry: 2, lastChanged: hoursAgo(24 * 88) }], expired: [{ upn: 'alex@contoso.test', daysUntilExpiry: -9, lastChanged: hoursAgo(24 * 99) }] },
+});
+
 type PageDef = { id: string; route: string; mode?: 'Single' | 'Msp'; role?: 'Admin' | 'Analyst' | 'Viewer'; api?: Record<string, unknown | ((r: Route) => unknown)>; afterNav?: (page: import('@playwright/test').Page) => Promise<void> };
 
 // Loop-ready list — extend `api` per page as it is pixel-matched.
@@ -338,6 +362,9 @@ const PAGES: PageDef[] = [
     afterNav: async page => { await page.getByRole('button', { name: 'Register MFA for every user' }).click(); } },
   { id: 'reports', route: '/#/reports', role: 'Admin', api: reportsApi() },
   { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries() } },
+  { id: 'servicehealth', route: '/#/servicehealth', api: { 'GET /api/dashboard/servicehealth': healthIssues() } },
+  { id: 'network', route: '/#/network', api: connectivityApi() },
+  { id: 'licenses', route: '/#/licenses', api: licensesApi() },
 ];
 
 test.use({
