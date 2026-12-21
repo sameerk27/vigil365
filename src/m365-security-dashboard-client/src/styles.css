@@ -1383,6 +1383,7 @@ tr.clickable:focus-visible,
 /* ── Counts ──────────────────────────────────────────────────────────────── */
 .list-count { font-size: var(--fs-xs); color: var(--color-muted); margin-bottom: 6px; }
 .tbl-count  { font-size: var(--fs-xs); color: var(--color-faint); margin-top: 8px; text-align: right; }
+.ta-right   { text-align: right; }
 
 /* ── Sortable column headers ─────────────────────────────────────────────── */
 .data-tbl th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }

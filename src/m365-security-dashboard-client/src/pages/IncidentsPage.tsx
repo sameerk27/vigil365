@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { ShieldAlert, AlertCircle, AlertTriangle, Bell, Search, Eye, ExternalLink, Database } from "lucide-react";
-import { SecurityAlert, ServiceHealthData, DefenderAlertsData, SecurityIncidentsData, DefenderAlert, SecurityIncident } from "../services/types";
+import { SecurityAlert, ServiceHealthData, DefenderAlertsData, SecurityIncidentsData, DefenderAlert, SecurityIncident, Tone } from "../services/types";
 import { fmtDate, relTime, fmtDefenderSource, fmtService, sevColor, severityRank, PORTAL } from "../services/utils";
 import { DefenderAlertModal, DetailModal, DetailField, KpiTile, Card, Badge, MiniBarChart, InlineError, ExportDropdown, rowActivation, LineChart, EmptyState } from "../components/SharedComponents";
 import { FilterPresets } from "../components/FilterPresets";
@@ -12,6 +12,23 @@ export type UnifiedItem =
   | { kind: "advisory"; data: { title: string; description?: string; severity: string; detectedAt: string; portalUrl?: string } };
 
 export type IncidentFilter = "all" | "alerts" | "defender" | "incidents" | "advisories";
+
+/** The board's Status column. A Vigil365 alert's state is its local triage
+ *  (never written back to M365): open → New, a disposition → its stage, resolved → Resolved. */
+function alertStatus(a: SecurityAlert): { label: string; tone: Tone } {
+  if (a.isResolved) return { label: "Resolved", tone: "good" };
+  if (a.disposition === "false_positive") return { label: "Dismissed", tone: "neutral" };
+  if (a.disposition === "escalated") return { label: "Escalated", tone: "error" };
+  if (a.disposition === "reviewed") return { label: "Investigating", tone: "neutral" };
+  return { label: "New", tone: "warning" };
+}
+/** Tone for a Microsoft-supplied status string (Defender alert / incident). */
+function statusTone(s: string | undefined): Tone {
+  const l = (s ?? "").toLowerCase();
+  if (l.includes("resolv")) return "good";
+  if (l.includes("new")) return "warning";
+  return "neutral";
+}
 
 export function IncidentsPage({ alerts: recentAlerts, alertsTotal, serviceHealth, defenderAlerts, securityIncidents, onAlertClick }:
   { alerts: SecurityAlert[]; alertsTotal?: number; serviceHealth: ServiceHealthData|null; defenderAlerts: DefenderAlertsData|null; securityIncidents: SecurityIncidentsData|null; onAlertClick:(a:SecurityAlert)=>void }) {
@@ -158,6 +175,149 @@ export function IncidentsPage({ alerts: recentAlerts, alertsTotal, serviceHealth
         </DetailModal>
       )}
 
+      <Card title="Alert queue" badge={<Badge label={`${filtered.length} shown`} tone="neutral"/>}>
+        {truncated && (
+          <div className="trunc-notice">
+            Showing the {alerts.length} open Vigil365 alerts among the {recentAlerts.length} most recent of {alertsTotal} total.
+            Narrow the filters or export to see the rest.
+          </div>
+        )}
+        <div className="filters-bar">
+          <div className="pill-group">
+            {(["all","defender","incidents","alerts","advisories"] as IncidentFilter[]).map(t=>(
+              <button key={t} className={`pill-btn ${typeFilter===t?"active":""}`} onClick={()=>setTypeFilter(t)}>
+                {t==="all"?`All (${counts.all})`:t==="defender"?`Defender (${defenderCount})`:t==="incidents"?`Incidents (${incidentCount})`:t==="alerts"?`Vigil365 Alerts (${alerts.length})`:`Advisories (${advisoryCount})`}
+              </button>
+            ))}
+          </div>
+          <label className="search-box">
+            <Search size={15}/>
+            <input value={search} onChange={e=>setSearch(e.target.value)}
+              placeholder="Search title, user, source…" className="search-input"/>
+          </label>
+          <select value={severity} onChange={e=>setSeverity(e.target.value)} className="filter-sel" aria-label="Filter by severity">
+            <option value="">All severities</option>
+            {allSeverities.map(s=><option key={s} value={s}>{s.charAt(0).toUpperCase()+s.slice(1)}</option>)}
+          </select>
+          <div className="pill-group">
+            {(["all","24h","7d","30d"] as const).map(r=>(
+              <button key={r} className={`pill-btn ${dateRange===r?"active":""}`} onClick={()=>setDateRange(r)}>
+                {r==="all"?"All time":r==="24h"?"Last 24h":r==="7d"?"Last 7d":"Last 30d"}
+              </button>
+            ))}
+          </div>
+          <ExportDropdown
+            rows={filtered.map(i=>{
+              if (i.kind==="alert") return { Source:"Vigil365 Alerts", Title:i.data.title, Severity:i.data.severity, User:i.data.userPrincipalName??"", Status:alertStatus(i.data).label, Assignee:i.data.assignedTo??"Unassigned", Detected:i.data.detectedAt };
+              if (i.kind==="defender") return { Source:"Defender", Title:i.data.title??"", Severity:i.data.severity, User:"", Status:i.data.status??"", Assignee:i.data.assignedTo??"Unassigned", Detected:i.data.createdDateTime??"" };
+              if (i.kind==="incident") return { Source:"Incident", Title:i.data.displayName??"", Severity:i.data.severity, User:"", Status:i.data.status??"", Assignee:i.data.assignedTo??"Unassigned", Detected:i.data.createdDateTime??"" };
+              return { Source:"Advisory", Title:i.data.title, Severity:i.data.severity, User:"", Status:"", Assignee:"", Detected:i.data.detectedAt };
+            })}
+            filename="incidents.csv"
+            // Only the Vigil365-alert portion is server-capped (200); Defender,
+            // incidents and advisories are fully loaded. So the true scope is
+            // what is on screen plus the alerts the cap hid.
+            scopeTotal={truncated ? filtered.length + ((alertsTotal ?? 0) - recentAlerts.length) : undefined}
+          />
+          {(search||severity||typeFilter!=="all"||dateRange!=="all")&&(
+            <button className="btn-apply" onClick={()=>{setSearch("");setSeverity("");setTypeFilter("all");setDateRange("all");}}>Clear</button>
+          )}
+          <FilterPresets pageKey="incidents" filters={{search,severity,typeFilter,dateRange}}
+            onLoad={f=>{setSearch(f.search??"");setSeverity(f.severity??"");setTypeFilter((f.typeFilter as IncidentFilter|undefined)||"all");setDateRange((f.dateRange as "all"|"24h"|"7d"|"30d"|undefined)||"all");}}/>
+        </div>
+
+        <div className="tbl-wrap">
+          <table className="data-tbl">
+            <thead>
+              <tr><th scope="col">Severity</th><th scope="col">Source</th><th scope="col">Title</th><th scope="col">Details</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Detected</th><th scope="col"><span className="sr-only">Open</span></th></tr>
+            </thead>
+            <tbody>
+              {filtered.length===0&&<tr><td colSpan={8} className="td-empty">No items match current filters.</td></tr>}
+              {filtered.map((item,idx)=>{
+                if (item.kind==="defender") {
+                  const a=item.data;
+                  const sev=a.severity.charAt(0).toUpperCase()+a.severity.slice(1);
+                  return (
+                    <tr key={`def-${idx}`} className="tbl-row-click row-border-defender" {...rowActivation(()=>setSelectedDefender(a), `Open Defender alert ${a.title ?? ""}`)}>
+                      <td><span className={`sev-pill sev-pill-${(sev||"info").toLowerCase()==="informational"?"info":(sev||"info").toLowerCase()}`}>{sev}</span></td>
+                      <td><span className="src-badge src-defender"><ShieldAlert size={10}/>{fmtDefenderSource(a.serviceSource??'Defender')}</span></td>
+                      <td>
+                        <div className="al-title trunc" title={a.title??undefined}>{a.title}</div>
+                        <div className="al-desc">{a.category}{a.assignedTo ? ` · ${a.assignedTo}` : ""}</div>
+                      </td>
+                      <td className="al-desc">{a.status}{a.classification ? ` · ${a.classification}` : ""}</td>
+                      <td><Badge label={a.status || "—"} tone={statusTone(a.status)}/></td>
+                      <td className="al-desc">{a.assignedTo || "Unassigned"}</td>
+                      <td className="al-date">{relTime(a.createdDateTime) || fmtDate(a.createdDateTime)}</td>
+                      <td><Eye size={13} className="tbl-eye"/></td>
+                    </tr>
+                  );
+                }
+                if (item.kind==="incident") {
+                  const i=item.data;
+                  const sev=i.severity.charAt(0).toUpperCase()+i.severity.slice(1);
+                  return (
+                    <tr key={`inc-${idx}`} className="tbl-row-click row-border-incident" {...rowActivation(()=>setSelectedIncident(i), `Open incident ${i.displayName ?? ""}`)}>
+                      <td><span className={`sev-pill sev-pill-${(sev||"info").toLowerCase()==="informational"?"info":(sev||"info").toLowerCase()}`}>{sev}</span></td>
+                      <td><span className="src-badge src-incident"><AlertCircle size={10}/>Incident</span></td>
+                      <td>
+                        <div className="al-title trunc" title={i.displayName??undefined}>{i.displayName??'Security Incident'}</div>
+                        {i.assignedTo&&<div className="al-desc">Assigned: {i.assignedTo}</div>}
+                      </td>
+                      <td className="al-desc">{i.status} {i.classification ? `· ${i.classification}` : ""}
+                        {i.id && (alertCountByIncident[i.id] ?? 0) > 0 && <span className="incident-alert-count" title="Correlated Defender alerts loaded">· {alertCountByIncident[i.id]} alert{alertCountByIncident[i.id]===1?"":"s"}</span>}
+                      </td>
+                      <td><Badge label={i.status || "—"} tone={statusTone(i.status)}/></td>
+                      <td className="al-desc">{i.assignedTo || "Unassigned"}</td>
+                      <td className="al-date">{relTime(i.createdDateTime) || fmtDate(i.createdDateTime)}</td>
+                      <td><Eye size={13} className="tbl-eye"/></td>
+                    </tr>
+                  );
+                }
+                if (item.kind==="advisory") {
+                  const a=item.data;
+                  return (
+                    <tr key={`adv-${idx}`} className="row-border-advisory">
+                      <td><span className={`sev-pill sev-pill-${(a.severity||"info").toLowerCase()==="informational"?"info":(a.severity||"info").toLowerCase()}`}>{a.severity}</span></td>
+                      <td><span className="src-badge src-advisory"><Bell size={10}/>Advisory</span></td>
+                      <td>
+                        <div className="al-title trunc" title={a.title}>{a.title}</div>
+                        {a.description&&<div className="al-desc">{a.description}</div>}
+                      </td>
+                      <td className="al-desc">M365 Service Health</td>
+                      <td className="al-desc">—</td>
+                      <td className="al-desc">—</td>
+                      <td className="al-date" title={fmtDate(a.detectedAt)}>{relTime(a.detectedAt) || fmtDate(a.detectedAt)}</td>
+                      <td>{a.portalUrl&&<a href={a.portalUrl} target="_blank" rel="noopener noreferrer" className="portal-link" aria-label="Open advisory in M365 admin center" title="Open in M365 admin center"><ExternalLink size={11}/></a>}</td>
+                    </tr>
+                  );
+                }
+                const a=item.data;
+                const st = alertStatus(a);
+                return (
+                  <tr key={`db-${a.service}-${a.id}`} className="tbl-row-click row-border-db" {...rowActivation(()=>onAlertClick(a), `Open alert ${a.title}`)}>
+                    <td><span className={`sev-pill sev-pill-${(a.severity||"info").toLowerCase()==="informational"?"info":(a.severity||"info").toLowerCase()}`}>{a.severity}</span></td>
+                    <td><span className="src-badge src-db"><Database size={10}/>{fmtService(a.service)}</span></td>
+                    <td>
+                      <div className="al-title trunc" title={a.title}>{a.title}</div>
+                      {a.description&&<div className="al-desc">{a.description}</div>}
+                    </td>
+                    <td className="trunc" data-inline-style="inline-08aec67817" title={a.userPrincipalName||a.deviceName||undefined}>{a.userPrincipalName||a.deviceName||"—"}</td>
+                    <td><Badge label={st.label} tone={st.tone}/></td>
+                    <td className="al-desc">{a.assignedTo || "Unassigned"}</td>
+                    <td className="al-date" title={fmtDate(a.detectedAt)}>{relTime(a.detectedAt) || fmtDate(a.detectedAt)}</td>
+                    <td><Eye size={13} className="tbl-eye"/></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {filtered.length > 0 && <div className="tbl-count">{filtered.length} of {unified.length} items</div>}
+      </Card>
+
+      <div className="ov-more-hdr"><span>More detail</span></div>
+
       <div className="kpi-row kpi-row-5">
         <KpiTile icon={<ShieldAlert size={18}/>} label="DEFENDER ALERTS" value={defenderCount}
           sub={defenderAlerts?.error?"Permission needed":"Active, unresolved"} tone={defenderCount>0?"error":"good"}
@@ -197,14 +357,14 @@ export function IncidentsPage({ alerts: recentAlerts, alertsTotal, serviceHealth
             {securityIncidents.mitre && securityIncidents.mitre.length > 0 ? (
               <div className="mini-list">
                 <table className="data-tbl">
-                  <thead><tr><th scope="col">Technique</th><th scope="col" style={{textAlign: 'right'}}>Alerts</th></tr></thead>
+                  <thead><tr><th scope="col">Technique</th><th scope="col" className="ta-right">Alerts</th></tr></thead>
                   <tbody>
                     {securityIncidents.mitre.map((m, i) => (
                       <tr key={i}>
                         <td>
                           <a href={`https://attack.mitre.org/techniques/${m.technique.replace(".", "/") || m.technique}`} target="_blank" rel="noopener noreferrer" className="mitre-tag">{m.technique}</a>
                         </td>
-                        <td style={{textAlign: 'right'}}><Badge label={m.count.toString()} tone="warning" /></td>
+                        <td className="ta-right"><Badge label={m.count.toString()} tone="warning" /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -230,138 +390,6 @@ export function IncidentsPage({ alerts: recentAlerts, alertsTotal, serviceHealth
           </div>
         </Card>
       )}
-
-      <Card title="All Incidents & Advisories" badge={<Badge label={`${filtered.length} shown`} tone="neutral"/>}>
-        {truncated && (
-          <div className="trunc-notice">
-            Showing the {alerts.length} open Vigil365 alerts among the {recentAlerts.length} most recent of {alertsTotal} total.
-            Narrow the filters or export to see the rest.
-          </div>
-        )}
-        <div className="filters-bar">
-          <div className="pill-group">
-            {(["all","defender","incidents","alerts","advisories"] as IncidentFilter[]).map(t=>(
-              <button key={t} className={`pill-btn ${typeFilter===t?"active":""}`} onClick={()=>setTypeFilter(t)}>
-                {t==="all"?`All (${counts.all})`:t==="defender"?`Defender (${defenderCount})`:t==="incidents"?`Incidents (${incidentCount})`:t==="alerts"?`Vigil365 Alerts (${alerts.length})`:`Advisories (${advisoryCount})`}
-              </button>
-            ))}
-          </div>
-          <label className="search-box">
-            <Search size={15}/>
-            <input value={search} onChange={e=>setSearch(e.target.value)}
-              placeholder="Search title, user, source…" className="search-input"/>
-          </label>
-          <select value={severity} onChange={e=>setSeverity(e.target.value)} className="filter-sel" aria-label="Filter by severity">
-            <option value="">All severities</option>
-            {allSeverities.map(s=><option key={s} value={s}>{s.charAt(0).toUpperCase()+s.slice(1)}</option>)}
-          </select>
-          <div className="pill-group">
-            {(["all","24h","7d","30d"] as const).map(r=>(
-              <button key={r} className={`pill-btn ${dateRange===r?"active":""}`} onClick={()=>setDateRange(r)}>
-                {r==="all"?"All time":r==="24h"?"Last 24h":r==="7d"?"Last 7d":"Last 30d"}
-              </button>
-            ))}
-          </div>
-          <ExportDropdown
-            rows={filtered.map(i=>{
-              if (i.kind==="alert") return { Source:"Vigil365 Alerts", Title:i.data.title, Severity:i.data.severity, User:i.data.userPrincipalName??"", Detected:i.data.detectedAt };
-              if (i.kind==="defender") return { Source:"Defender", Title:i.data.title??"", Severity:i.data.severity, User:"", Detected:i.data.createdDateTime??"" };
-              if (i.kind==="incident") return { Source:"Incident", Title:i.data.displayName??"", Severity:i.data.severity, User:"", Detected:i.data.createdDateTime??"" };
-              return { Source:"Advisory", Title:i.data.title, Severity:i.data.severity, User:"", Detected:i.data.detectedAt };
-            })}
-            filename="incidents.csv"
-            // Only the Vigil365-alert portion is server-capped (200); Defender,
-            // incidents and advisories are fully loaded. So the true scope is
-            // what is on screen plus the alerts the cap hid.
-            scopeTotal={truncated ? filtered.length + ((alertsTotal ?? 0) - recentAlerts.length) : undefined}
-          />
-          {(search||severity||typeFilter!=="all"||dateRange!=="all")&&(
-            <button className="btn-apply" onClick={()=>{setSearch("");setSeverity("");setTypeFilter("all");setDateRange("all");}}>Clear</button>
-          )}
-          <FilterPresets pageKey="incidents" filters={{search,severity,typeFilter,dateRange}}
-            onLoad={f=>{setSearch(f.search??"");setSeverity(f.severity??"");setTypeFilter((f.typeFilter as IncidentFilter|undefined)||"all");setDateRange((f.dateRange as "all"|"24h"|"7d"|"30d"|undefined)||"all");}}/>
-        </div>
-
-        <div className="tbl-wrap">
-          <table className="data-tbl">
-            <thead>
-              <tr><th scope="col">Severity</th><th scope="col">Source</th><th scope="col">Title</th><th scope="col">Details</th><th scope="col">Detected</th><th scope="col"><span className="sr-only">Open</span></th></tr>
-            </thead>
-            <tbody>
-              {filtered.length===0&&<tr><td colSpan={6} className="td-empty">No items match current filters.</td></tr>}
-              {filtered.map((item,idx)=>{
-                if (item.kind==="defender") {
-                  const a=item.data;
-                  const sev=a.severity.charAt(0).toUpperCase()+a.severity.slice(1);
-                  return (
-                    <tr key={`def-${idx}`} className="tbl-row-click row-border-defender" {...rowActivation(()=>setSelectedDefender(a), `Open Defender alert ${a.title ?? ""}`)}>
-                      <td><span className={`sev-pill sev-pill-${(sev||"info").toLowerCase()==="informational"?"info":(sev||"info").toLowerCase()}`}>{sev}</span></td>
-                      <td><span className="src-badge src-defender"><ShieldAlert size={10}/>{fmtDefenderSource(a.serviceSource??'Defender')}</span></td>
-                      <td>
-                        <div className="al-title trunc" title={a.title??undefined}>{a.title}</div>
-                        <div className="al-desc">{a.category}{a.assignedTo ? ` · ${a.assignedTo}` : ""}</div>
-                      </td>
-                      <td className="al-desc">{a.status}{a.classification ? ` · ${a.classification}` : ""}</td>
-                      <td className="al-date">{relTime(a.createdDateTime) || fmtDate(a.createdDateTime)}</td>
-                      <td><Eye size={13} className="tbl-eye"/></td>
-                    </tr>
-                  );
-                }
-                if (item.kind==="incident") {
-                  const i=item.data;
-                  const sev=i.severity.charAt(0).toUpperCase()+i.severity.slice(1);
-                  return (
-                    <tr key={`inc-${idx}`} className="tbl-row-click row-border-incident" {...rowActivation(()=>setSelectedIncident(i), `Open incident ${i.displayName ?? ""}`)}>
-                      <td><span className={`sev-pill sev-pill-${(sev||"info").toLowerCase()==="informational"?"info":(sev||"info").toLowerCase()}`}>{sev}</span></td>
-                      <td><span className="src-badge src-incident"><AlertCircle size={10}/>Incident</span></td>
-                      <td>
-                        <div className="al-title trunc" title={i.displayName??undefined}>{i.displayName??'Security Incident'}</div>
-                        {i.assignedTo&&<div className="al-desc">Assigned: {i.assignedTo}</div>}
-                      </td>
-                      <td className="al-desc">{i.status} {i.classification ? `· ${i.classification}` : ""}
-                        {i.id && (alertCountByIncident[i.id] ?? 0) > 0 && <span className="incident-alert-count" title="Correlated Defender alerts loaded">· {alertCountByIncident[i.id]} alert{alertCountByIncident[i.id]===1?"":"s"}</span>}
-                      </td>
-                      <td className="al-date">{relTime(i.createdDateTime) || fmtDate(i.createdDateTime)}</td>
-                      <td><Eye size={13} className="tbl-eye"/></td>
-                    </tr>
-                  );
-                }
-                if (item.kind==="advisory") {
-                  const a=item.data;
-                  return (
-                    <tr key={`adv-${idx}`} className="row-border-advisory">
-                      <td><span className={`sev-pill sev-pill-${(a.severity||"info").toLowerCase()==="informational"?"info":(a.severity||"info").toLowerCase()}`}>{a.severity}</span></td>
-                      <td><span className="src-badge src-advisory"><Bell size={10}/>Advisory</span></td>
-                      <td>
-                        <div className="al-title trunc" title={a.title}>{a.title}</div>
-                        {a.description&&<div className="al-desc">{a.description}</div>}
-                      </td>
-                      <td className="al-desc">M365 Service Health</td>
-                      <td className="al-date" title={fmtDate(a.detectedAt)}>{relTime(a.detectedAt) || fmtDate(a.detectedAt)}</td>
-                      <td>{a.portalUrl&&<a href={a.portalUrl} target="_blank" rel="noopener noreferrer" className="portal-link" aria-label="Open advisory in M365 admin center" title="Open in M365 admin center"><ExternalLink size={11}/></a>}</td>
-                    </tr>
-                  );
-                }
-                const a=item.data;
-                return (
-                  <tr key={`db-${a.service}-${a.id}`} className="tbl-row-click row-border-db" {...rowActivation(()=>onAlertClick(a), `Open alert ${a.title}`)}>
-                    <td><span className={`sev-pill sev-pill-${(a.severity||"info").toLowerCase()==="informational"?"info":(a.severity||"info").toLowerCase()}`}>{a.severity}</span></td>
-                    <td><span className="src-badge src-db"><Database size={10}/>{fmtService(a.service)}</span></td>
-                    <td>
-                      <div className="al-title trunc" title={a.title}>{a.title}</div>
-                      {a.description&&<div className="al-desc">{a.description}</div>}
-                    </td>
-                    <td className="trunc" data-inline-style="inline-08aec67817" title={a.userPrincipalName||a.deviceName||undefined}>{a.userPrincipalName||a.deviceName||"—"}</td>
-                    <td className="al-date" title={fmtDate(a.detectedAt)}>{relTime(a.detectedAt) || fmtDate(a.detectedAt)}</td>
-                    <td><Eye size={13} className="tbl-eye"/></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        {filtered.length > 0 && <div className="tbl-count">{filtered.length} of {unified.length} items</div>}
-      </Card>
     </div>
   );
 }

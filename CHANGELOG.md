@@ -26,6 +26,13 @@ version lives in exactly two places — the API's `<Version>` and the client's
   alerts, the Secure Score trend, risky users, alerts by service, device compliance detail,
   admin activity, improvement actions and alert policies) are kept below a "More detail" divider.
   All figures are live; no card was removed. Service health reflects the real Microsoft advisories.
+- **Alert Queue rebuilt to the design.** The alerts triage table now leads the page and shows
+  a Status and an Assignee for every row — a Vigil365 alert's status reflects its triage
+  progress (New, Investigating, Escalated, Dismissed, Resolved), and Defender alerts and
+  incidents show their Microsoft status and owner. Both columns are included in the CSV export.
+  The headline counts and the Defender, incident-trend and MITRE panels move below a "More
+  detail" divider. (Bulk select-and-resolve and a numbered pager from the design are not
+  included — the queue acts on one alert at a time and lists open work.)
 - **Clients rebuilt to the design.** The MSP Clients page now leads with the design board's
   layout: four headline figures (managed tenants, open critical and open high across all
   clients, and clients needing attention) above a worst-posture-first client portfolio table

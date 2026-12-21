@@ -38,7 +38,7 @@ the live page already had elsewhere is moved up, not duplicated.
 |---|------|-------|-------|--------|-------|
 | 1 | Overview | `/#/` | Overview | **done** | Board top rebuilt (hero + 4 KPIs, severity bars + service health, recent-alerts table + collection health); extra cards kept under "More detail"; verified |
 | 2 | Clients | `/#/clients` | Clients | **done** | Board top rebuilt (4 KPIs + per-client portfolio table); secure-score/7-day/service-health columns omitted (not in the rollup API); extras kept under "More detail"; verified |
-| 3 | Alert Queue | `/#/incidents` | Alert Queue | pending | |
+| 3 | Alert Queue | `/#/incidents` | Alert Queue | **done** | Table-first; added board Status + Assignee columns (live triage state); KPIs/analytics moved under "More detail"; no bulk-select/pager (no API); verified |
 | 4 | Rules & Notifications | `/#/alertcenter` | Alert Queue (rules) | pending | 6 residual inline styles |
 | 5 | Tenant Activity | `/#/activityfeed` | Tenant Activity | pending | |
 | 6 | Alert triage modal | (modal) | Alert triage drawer | pending | `AlertDetailModal` |
@@ -103,6 +103,26 @@ backend change to enrich the rollup (secure score + service health per tenant), 
 out of scope for this UI pass. The detailed `ClientAlertQueue` and the admin roster +
 onboarding dialog are kept unchanged below a "More detail" divider. Verified: `tsc` clean,
 `ClientsPage` tests green (10), populated MSP screenshot matches the board layout.
+
+### 3 — Alert Queue (done)
+Reshaped `IncidentsPage` to the board (`project/AlertQueue.dc.html`), which leads with the
+triage table. The unified alerts/Defender/incidents/advisories table (renamed card "Alert
+queue") now leads the page and gains the board's **Status** and **Assignee** columns: a
+Vigil365 alert's Status is derived from its local triage state (`isResolved` + `disposition`
+→ New / Investigating / Escalated / Dismissed / Resolved, never written back to M365);
+Defender alerts and incidents show their Microsoft status and assignee; advisories show "—".
+Both columns are added to the CSV export. The five KPI tiles and the Defender-by-source,
+incident-trend, MITRE and missing-permission cards move below a "More detail" divider (the
+board has no KPIs on this page). Two `style={{textAlign:'right'}}` on the MITRE table became a
+`.ta-right` class (one fewer inline style).
+
+**Divergences (not fabricated):** the board's **bulk-select checkboxes + Assign/Resolve/
+Suppress action bar** and its **segmented Open/Investigating/Resolved/All status filter** and
+**numbered pager** are omitted — there is no bulk-triage API, the page intentionally lists
+open work only (resolved alerts are filtered out), and the list is server-capped with a count
+rather than paged. The existing richer filter bar (type, severity, date, search, saved
+presets) is kept. Verified: `tsc` clean, `IncidentsPage` test green, incidents a11y + queue
+completeness e2e green (20 passed), populated screenshot matches the board.
 
 ### 17 — Trends & History (done)
 The page carried 26 raw `style={}` blocks plus two `React.CSSProperties` objects

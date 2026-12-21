@@ -113,12 +113,41 @@ const clientsApi = () => {
   };
 };
 
+// Alert Queue data with triage variety so the board's Status + Assignee columns populate.
+const incidentsApi = () => {
+  const base = [
+    { sev: 'Critical', title: 'Impossible-travel sign-in',        svc: 'EntraId',     user: 'j.okafor',    assignedTo: null,       disposition: null,          isResolved: false, h: 0.03 },
+    { sev: 'Critical', title: 'Mass file download — OneDrive',    svc: 'DefenderXdr', user: 'r.patel',     assignedTo: 'S. Khan',  disposition: 'reviewed',    isResolved: false, h: 0.3 },
+    { sev: 'High',     title: 'Legacy auth from new IP',          svc: 'EntraId',     user: 'svc-billing', assignedTo: null,       disposition: null,          isResolved: false, h: 0.7 },
+    { sev: 'High',     title: 'Admin role assigned off-hours',    svc: 'EntraId',     user: 'm.santos',    assignedTo: 'A. Reeve', disposition: 'escalated',   isResolved: false, h: 1 },
+    { sev: 'High',     title: 'Risky OAuth consent granted',      svc: 'DefenderXdr', user: 'a.lindqvist', assignedTo: null,       disposition: null,          isResolved: false, h: 2 },
+    { sev: 'Medium',   title: 'DLP policy match — PII in email',  svc: 'Purview',     user: 'k.wallace',   assignedTo: 'A. Reeve', disposition: 'reviewed',    isResolved: false, h: 3 },
+    { sev: 'Medium',   title: 'Anonymous SharePoint link',        svc: 'SharePoint',  user: 't.nguyen',    assignedTo: null,       disposition: 'false_positive', isResolved: false, h: 5 },
+    { sev: 'Low',      title: 'MFA not registered',               svc: 'EntraId',     user: 'g.rossi',     assignedTo: null,       disposition: null,          isResolved: false, h: 28 },
+  ];
+  const items = base.map((b, i) => ({
+    id: i + 1, alertType: 'risk', service: b.svc, severity: b.sev, title: b.title,
+    userPrincipalName: `${b.user}@contoso.test`, detectedAt: hoursAgo(b.h), lastUpdatedAt: hoursAgo(b.h),
+    isResolved: b.isResolved, assignedTo: b.assignedTo, disposition: b.disposition,
+  }));
+  return {
+    'GET /api/alerts': { items, total: 148 },
+    'GET /api/dashboard/overview': { totalActive: 148, highPriority: 31, criticalCount: 7, generatedAt: hoursAgo(0.07), byService: [], trends: [], lastRun: { startedAt: hoursAgo(0.1), completedAt: hoursAgo(0.07), status: 'Succeeded', alertsUpserted: 2140, sourceFailures: 0 } },
+    'GET /api/dashboard/servicehealth': { total: 1, issues: [{ title: 'Teams — service degradation (TM12345)', severity: 'Medium', detectedAt: hoursAgo(5) }] },
+    'GET /api/dashboard/defender-alerts': { configured: true, total: 40, bySeverity: { critical: 3, high: 12, medium: 18, low: 7 }, bySource: { defenderXdr: 28, mde: 12 },
+      alerts: [{ title: 'Suspicious PowerShell execution', severity: 'high', status: 'New', serviceSource: 'mde', createdDateTime: hoursAgo(4), assignedTo: null, category: 'Execution' }] },
+    'GET /api/dashboard/security-incidents': { configured: true, total: 3,
+      incidents: [{ id: 'inc1', displayName: 'Multi-stage incident on j.okafor', severity: 'high', status: 'Active', assignedTo: 'S. Khan', createdDateTime: hoursAgo(2), customTags: [] }], trend: [], mitre: [] },
+  };
+};
+
 type PageDef = { id: string; route: string; mode?: 'Single' | 'Msp'; role?: 'Admin' | 'Analyst' | 'Viewer'; api?: Record<string, unknown | ((r: Route) => unknown)> };
 
 // Loop-ready list — extend `api` per page as it is pixel-matched.
 const PAGES: PageDef[] = [
   { id: 'overview', route: '/#/overview', api: overviewApi() },
   { id: 'clients', route: '/#/clients', mode: 'Msp', role: 'Admin', api: clientsApi() },
+  { id: 'incidents', route: '/#/incidents', api: incidentsApi() },
   { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries() } },
 ];
 
