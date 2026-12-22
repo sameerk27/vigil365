@@ -38,10 +38,11 @@ export function IdentityPage({ identity, alerts, privilegedRoles, pimData, mdiAl
   const q = search.toLowerCase();
 
   const mfaMissing = useMemo(() => {
-    let items = identityAlerts.filter(a => a.alertType==="MfaStatus" && (!showResolved ? !a.isResolved : true));
+    // A resolved row is a user who has registered, so "Show resolved" never adds one here.
+    let items = identityAlerts.filter(a => a.alertType==="MfaStatus" && !a.isResolved);
     if (search) items = items.filter(a => a.userPrincipalName?.toLowerCase().includes(q) || a.title.toLowerCase().includes(q));
     return items;
-  }, [identityAlerts, search, showResolved, q]);
+  }, [identityAlerts, search, q]);
 
   const riskySignIns = useMemo(() => {
     let items = identityAlerts.filter(a => a.alertType==="RiskySignIn");

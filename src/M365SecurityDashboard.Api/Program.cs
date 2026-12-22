@@ -115,6 +115,7 @@ builder.Services.AddSingleton<SecretProtector>();
 // process, injected into the Graph client, evaluator, and metrics service.
 builder.Services.AddSingleton<GraphMetrics>();
 builder.Services.AddSingleton<MetricsState>();
+builder.Services.AddSingleton<GraphPermissionObservations>();
 builder.Services.AddScoped<MetricsService>();
 builder.Services.AddScoped<PurviewAuditCollector>();
 builder.Services.AddScoped<M365SecurityDashboard.Api.Services.Posture.PostureCollector>();

@@ -1,8 +1,9 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { ShieldAlert, AlertCircle, AlertTriangle, Bell, Search, ExternalLink } from "lucide-react";
 import { SecurityAlert, ServiceHealthData, DefenderAlertsData, SecurityIncidentsData, DefenderAlert, SecurityIncident, Tone } from "../services/types";
 import { fmtDate, relTime, fmtDefenderSource, fmtService, sevColor, severityRank, PORTAL } from "../services/utils";
-import { DefenderAlertModal, DetailModal, DetailField, KpiTile, Card, Badge, MiniBarChart, InlineError, ExportDropdown, rowActivation, LineChart, EmptyState, SevMark } from "../components/SharedComponents";
+import { DefenderAlertModal, DetailModal, DetailField, KpiTile, Card, Badge, MiniBarChart, InlineError, ExportDropdown, rowActivation, LineChart, EmptyState, SevMark, SortTh } from "../components/SharedComponents";
+import { consumeNavSeed } from "../services/api";
 import { FilterPresets } from "../components/FilterPresets";
 import { SegmentedTabs } from "../components/ui";
 
@@ -10,7 +11,8 @@ export type UnifiedItem =
   | { kind: "alert"; data: SecurityAlert }
   | { kind: "defender"; data: DefenderAlert }
   | { kind: "incident"; data: SecurityIncident }
-  | { kind: "advisory"; data: { title: string; description?: string; severity: string; detectedAt: string; portalUrl?: string } };
+  /** `alert` is the stored alert behind the advisory, when it is loaded: it carries the triage state. */
+  | { kind: "advisory"; data: ServiceHealthData["issues"][number]; alert?: SecurityAlert };
 
 export type IncidentFilter = "all" | "alerts" | "defender" | "incidents" | "advisories";
 
@@ -34,17 +36,45 @@ function statusTone(s: string | undefined): Tone {
 /** "inProgress" and "newAlert" as Microsoft sends them, in words. */
 const words = (s?: string | null) => s ? s.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, c => c.toUpperCase()).replace(/ ([A-Z])/g, (_, c: string) => ` ${c.toLowerCase()}`) : "—";
 
+type QueueSort = "severity" | "title" | "service" | "entity" | "status" | "assignee" | "detected";
+const itemWhen = (i: UnifiedItem) => (i.kind === "alert" || i.kind === "advisory" ? i.data.detectedAt : i.data.createdDateTime) ?? "";
+const time = (iso: string) => +new Date(iso) || 0;
+/** What the Service, Entity, Status and Assignee columns say, so sorting and export match the screen. */
+function cells(i: UnifiedItem, incidentAlerts: Record<string, number>): { title: string; service: string; entity: string; status: string; tone: Tone; assignee: string } {
+  if (i.kind === "defender") return { title: i.data.title ?? "", service: fmtDefenderSource(i.data.serviceSource ?? "Defender"), entity: "—",
+    status: words(i.data.status), tone: statusTone(i.data.status), assignee: i.data.assignedTo || "Unassigned" };
+  if (i.kind === "incident") {
+    const n = i.data.id ? incidentAlerts[i.data.id] ?? 0 : 0;
+    return { title: i.data.displayName ?? "Security Incident", service: "Incident", entity: n > 0 ? `${n} alert${n === 1 ? "" : "s"}` : "—",
+      status: words(i.data.status), tone: statusTone(i.data.status), assignee: i.data.assignedTo || "Unassigned" };
+  }
+  const a = i.kind === "advisory" ? i.alert : i.data;
+  const st = a ? alertStatus(a) : { label: "Advisory", tone: "warning" as Tone };
+  return { title: i.data.title, service: i.kind === "advisory" ? fmtService("ServiceHealth") : fmtService(i.data.service),
+    entity: a?.userPrincipalName || a?.deviceName || "—", status: st.label, tone: st.tone, assignee: a ? a.assignedTo || "Unassigned" : "—" };
+}
+
 export function IncidentsPage({ alerts: recentAlerts, alertsTotal, serviceHealth, defenderAlerts, securityIncidents, onAlertClick }:
   { alerts: SecurityAlert[]; alertsTotal?: number; serviceHealth: ServiceHealthData|null; defenderAlerts: DefenderAlertsData|null; securityIncidents: SecurityIncidentsData|null; onAlertClick:(a:SecurityAlert)=>void }) {
-  // The alert list is server-capped (200). When more exist, say so rather than
-  // letting this page silently disagree with Overview's full-database count.
-  const truncated = (alertsTotal ?? 0) > recentAlerts.length;
   // The feed also holds resolved rows (a registered MFA user is one), and this page lists open work.
-  const alerts = useMemo(() => recentAlerts.filter(a => !a.isResolved), [recentAlerts]);
+  const openAlerts = useMemo(() => recentAlerts.filter(a => !a.isResolved), [recentAlerts]);
+  // Loading stops at a limit. When more are open, say so rather than letting this
+  // page silently disagree with Overview's full-database count.
+  const notLoaded = Math.max(0, (alertsTotal ?? 0) - openAlerts.length);
+  // Service issues are listed as advisories; the stored alert behind each one is the same thing twice.
+  const alerts = useMemo(() => serviceHealth ? openAlerts.filter(a => a.service !== "ServiceHealth") : openAlerts, [openAlerts, serviceHealth]);
   const [search, setSearch] = useState("");
   const [severity, setSeverity] = useState("");
   const [typeFilter, setTypeFilter] = useState<IncidentFilter>("all");
   const [dateRange, setDateRange] = useState<"all"|"24h"|"7d"|"30d">("all");
+  const [sortBy, setSortBy] = useState<QueueSort>("severity");
+  const [sortDir, setSortDir] = useState<"asc"|"desc">("asc");
+  const onSort = (col: QueueSort) => {
+    if (col === sortBy) setSortDir(d => d === "asc" ? "desc" : "asc");
+    else { setSortBy(col); setSortDir(col === "detected" ? "desc" : "asc"); }
+  };
+  // Overview's Critical tile opens the queue on critical alerts.
+  useEffect(() => { const seed = consumeNavSeed("incidents"); if (seed === "critical") setSeverity(seed); else if (seed) setSearch(seed); }, []);
   const [selectedDefender, setSelectedDefender] = useState<DefenderAlert|null>(null);
   const [selectedIncident, setSelectedIncident] = useState<SecurityIncident|null>(null);
 
@@ -67,12 +97,18 @@ export function IncidentsPage({ alerts: recentAlerts, alertsTotal, serviceHealth
     const alertItems: UnifiedItem[] = alerts.map(a=>({ kind:"alert", data:a }));
     const defenderItems: UnifiedItem[] = (defenderAlerts?.alerts??[]).map(d=>({ kind:"defender", data:d }));
     const incidentItems: UnifiedItem[] = (securityIncidents?.incidents??[]).map(i=>({ kind:"incident", data:i }));
-    const advisoryItems: UnifiedItem[] = (serviceHealth?.issues??[]).map(i=>({ kind:"advisory", data:i }));
+    const advisoryItems: UnifiedItem[] = (serviceHealth?.issues??[]).map(i=>({ kind:"advisory", data:i, alert:openAlerts.find(a=>a.id===i.id) }));
     return [...defenderItems, ...incidentItems, ...alertItems, ...advisoryItems];
-  }, [alerts, defenderAlerts, securityIncidents, serviceHealth]);
+  }, [alerts, openAlerts, defenderAlerts, securityIncidents, serviceHealth]);
+  // Microsoft's Exchange issues are collected twice: as a mail-flow alert and as an advisory. The full
+  // list shows the alert; the Advisories tab still shows every advisory.
+  const everything = useMemo(() => {
+    const mailFlow = new Set(alerts.filter(a => a.alertType === "MailFlowIssue" && a.externalId).map(a => a.externalId));
+    return unified.filter(i => !(i.kind === "advisory" && i.data.externalId && mailFlow.has(i.data.externalId)));
+  }, [unified, alerts]);
 
   const filtered = useMemo(() => {
-    let items = unified;
+    let items = typeFilter==="advisories" ? unified : everything;
     if (typeFilter==="alerts") items=items.filter(i=>i.kind==="alert");
     if (typeFilter==="defender") items=items.filter(i=>i.kind==="defender");
     if (typeFilter==="incidents") items=items.filter(i=>i.kind==="incident");
@@ -107,12 +143,14 @@ export function IncidentsPage({ alerts: recentAlerts, alertsTotal, serviceHealth
     }
     // Triage order: worst first (severity), then most recent. The queue must lead
     // with the item an analyst should look at now, regardless of source.
-    const itemSev = (i: UnifiedItem) => i.kind==="alert"?i.data.severity:i.kind==="defender"?i.data.severity:i.kind==="incident"?i.data.severity:i.data.severity;
-    const itemWhen = (i: UnifiedItem) => i.kind==="alert"?i.data.detectedAt:i.kind==="defender"?i.data.createdDateTime:i.kind==="incident"?i.data.createdDateTime:i.data.detectedAt;
-    return [...items].sort((a,b) =>
-      severityRank(itemSev(a)) - severityRank(itemSev(b)) ||
-      new Date(itemWhen(b) ?? 0).getTime() - new Date(itemWhen(a) ?? 0).getTime());
-  }, [unified, typeFilter, severity, search, dateRange]);
+    const dir = sortDir === "asc" ? 1 : -1;
+    const by = (a: UnifiedItem, b: UnifiedItem): number => {
+      if (sortBy === "severity") return severityRank(a.data.severity) - severityRank(b.data.severity);
+      if (sortBy === "detected") return time(itemWhen(a)) - time(itemWhen(b));
+      return cells(a, alertCountByIncident)[sortBy].localeCompare(cells(b, alertCountByIncident)[sortBy]);
+    };
+    return [...items].sort((a, b) => dir * by(a, b) || time(itemWhen(b)) - time(itemWhen(a)));
+  }, [unified, everything, typeFilter, severity, search, dateRange, sortBy, sortDir, alertCountByIncident]);
 
   const dbBySeverity = useMemo(() =>
     alerts.reduce((acc,a)=>({...acc,[(a.severity??"unknown").toLowerCase()]:(acc[(a.severity??"unknown").toLowerCase()]??0)+1}),{} as Record<string,number>),
@@ -123,7 +161,7 @@ export function IncidentsPage({ alerts: recentAlerts, alertsTotal, serviceHealth
   const advisoryCount = serviceHealth?.total ?? 0;
 
   const counts: Record<IncidentFilter,number> = {
-    all: unified.length,
+    all: everything.length,
     defender: defenderCount,
     incidents: incidentCount,
     alerts: alerts.length,
@@ -210,100 +248,63 @@ export function IncidentsPage({ alerts: recentAlerts, alertsTotal, serviceHealth
             onLoad={f=>{setSearch(f.search??"");setSeverity(f.severity??"");setTypeFilter((f.typeFilter as IncidentFilter|undefined)||"all");setDateRange((f.dateRange as "all"|"24h"|"7d"|"30d"|undefined)||"all");}}/>
           <ExportDropdown
             rows={filtered.map(i=>{
-              if (i.kind==="alert") return { Source:"Vigil365 Alerts", Title:i.data.title, Severity:i.data.severity, User:i.data.userPrincipalName??"", Status:alertStatus(i.data).label, Assignee:i.data.assignedTo??"Unassigned", Detected:i.data.detectedAt };
-              if (i.kind==="defender") return { Source:"Defender", Title:i.data.title??"", Severity:i.data.severity, User:"", Status:i.data.status??"", Assignee:i.data.assignedTo??"Unassigned", Detected:i.data.createdDateTime??"" };
-              if (i.kind==="incident") return { Source:"Incident", Title:i.data.displayName??"", Severity:i.data.severity, User:"", Status:i.data.status??"", Assignee:i.data.assignedTo??"Unassigned", Detected:i.data.createdDateTime??"" };
-              return { Source:"Advisory", Title:i.data.title, Severity:i.data.severity, User:"", Status:"", Assignee:"", Detected:i.data.detectedAt };
+              const c = cells(i, alertCountByIncident);
+              return { Source:{ alert:"Vigil365 Alerts", defender:"Defender", incident:"Incident", advisory:"Advisory" }[i.kind], Title:c.title, Severity:i.data.severity,
+                User:i.kind==="alert" ? i.data.userPrincipalName??"" : "", Status:c.status, Assignee:c.assignee, Detected:itemWhen(i) };
             })}
             filename="incidents.csv"
-            // Only the Vigil365-alert portion is server-capped (200); Defender,
+            // Only the Vigil365-alert portion is capped; Defender,
             // incidents and advisories are fully loaded. So the true scope is
             // what is on screen plus the alerts the cap hid.
-            scopeTotal={truncated ? filtered.length + ((alertsTotal ?? 0) - recentAlerts.length) : undefined}
+            scopeTotal={notLoaded > 0 ? filtered.length + notLoaded : undefined}
           />
         </div>
       </div>
-      {truncated && (
+      {notLoaded > 0 && (
         <div className="trunc-notice">
-          Showing the {alerts.length} open Vigil365 alerts among the {recentAlerts.length} most recent of {alertsTotal} total.
-          Narrow the filters or export to see the rest.
+          Showing the newest {openAlerts.length.toLocaleString("en-GB")} of {alertsTotal!.toLocaleString("en-GB")} open alerts.
+          Search, filters and export cover only these. Resolve or fix some to bring older ones into the list.
         </div>
       )}
 
       <section className="card" aria-label="Alert queue">
         <div className="tbl-wrap">
-          <table className="data-tbl">
+          <table className="data-tbl queue-tbl">
             <thead>
               <tr>
-                <th scope="col">Severity</th><th scope="col">Alert</th><th scope="col">Service</th><th scope="col">Entity</th>
-                <th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Detected</th>
+                {([["severity","Severity"],["title","Alert"],["service","Service"],["entity","Entity"],["status","Status"],["assignee","Assignee"],["detected","Detected"]] as [QueueSort, string][])
+                  .map(([col, label]) => <SortTh key={col} label={label} col={col} sortBy={sortBy} sortDir={sortDir} onSort={onSort}/>)}
               </tr>
             </thead>
             <tbody>
               {filtered.length===0&&<tr><td colSpan={7} className="td-empty">No items match current filters.</td></tr>}
               {filtered.map((item,idx)=>{
-                if (item.kind==="defender") {
-                  const a=item.data;
-                  return (
-                    <tr key={`def-${idx}`} className="tbl-row-click" {...rowActivation(()=>setSelectedDefender(a), `Open Defender alert ${a.title ?? ""}`)}>
-                      <td><SevMark level={a.severity}/></td>
-                      <td className="al-title trunc" title={a.title??undefined}>{a.title}</td>
-                      <td>{fmtDefenderSource(a.serviceSource??"Defender")}</td>
-                      <td>—</td>
-                      <td><Badge label={words(a.status)} tone={statusTone(a.status)}/></td>
-                      <td>{a.assignedTo || "Unassigned"}</td>
-                      <td className="al-date" title={fmtDate(a.createdDateTime)}>{relTime(a.createdDateTime) || fmtDate(a.createdDateTime)}</td>
-                    </tr>
-                  );
-                }
-                if (item.kind==="incident") {
-                  const i=item.data;
-                  const members = i.id ? alertCountByIncident[i.id] ?? 0 : 0;
-                  return (
-                    <tr key={`inc-${idx}`} className="tbl-row-click" {...rowActivation(()=>setSelectedIncident(i), `Open incident ${i.displayName ?? ""}`)}>
-                      <td><SevMark level={i.severity}/></td>
-                      <td className="al-title trunc" title={i.displayName??undefined}>{i.displayName??"Security Incident"}</td>
-                      <td>Incident</td>
-                      <td>{members > 0 ? `${members} alert${members===1?"":"s"}` : "—"}</td>
-                      <td><Badge label={words(i.status)} tone={statusTone(i.status)}/></td>
-                      <td>{i.assignedTo || "Unassigned"}</td>
-                      <td className="al-date" title={fmtDate(i.createdDateTime)}>{relTime(i.createdDateTime) || fmtDate(i.createdDateTime)}</td>
-                    </tr>
-                  );
-                }
-                if (item.kind==="advisory") {
-                  const a=item.data;
-                  return (
-                    <tr key={`adv-${idx}`}>
-                      <td><SevMark level={a.severity}/></td>
-                      <td className="al-title trunc" title={a.description || a.title}>{a.title}</td>
-                      <td>Service health</td>
-                      <td>—</td>
-                      <td>{a.portalUrl
-                        ? <a href={a.portalUrl} target="_blank" rel="noopener noreferrer" className="portal-link" aria-label="Open advisory in M365 admin center">Open <ExternalLink size={11}/></a>
-                        : <Badge label="Advisory" tone="warning"/>}</td>
-                      <td>—</td>
-                      <td className="al-date" title={fmtDate(a.detectedAt)}>{relTime(a.detectedAt) || fmtDate(a.detectedAt)}</td>
-                    </tr>
-                  );
-                }
-                const a=item.data;
-                const st = alertStatus(a);
+                const c = cells(item, alertCountByIncident);
+                const when = itemWhen(item);
+                const open = item.kind==="defender" ? () => setSelectedDefender(item.data)
+                  : item.kind==="incident" ? () => setSelectedIncident(item.data)
+                  : item.kind==="alert" ? () => onAlertClick(item.data)
+                  : item.alert ? () => onAlertClick(item.alert!) : undefined;
+                const kind = item.kind==="defender" ? "Defender alert" : item.kind==="incident" ? "incident" : item.kind==="advisory" ? "advisory" : "alert";
+                const link = item.kind==="advisory" ? item.data.portalUrl : undefined;
                 return (
-                  <tr key={`db-${a.service}-${a.id}`} className="tbl-row-click" {...rowActivation(()=>onAlertClick(a), `Open alert ${a.title}`)}>
-                    <td><SevMark level={a.severity}/></td>
-                    <td className="al-title trunc" title={a.description || a.title}>{a.title}</td>
-                    <td>{fmtService(a.service)}</td>
-                    <td className="trunc" title={a.userPrincipalName||a.deviceName||undefined}>{a.userPrincipalName||a.deviceName||"—"}</td>
-                    <td><Badge label={st.label} tone={st.tone}/></td>
-                    <td>{a.assignedTo || "Unassigned"}</td>
-                    <td className="al-date" title={fmtDate(a.detectedAt)}>{relTime(a.detectedAt) || fmtDate(a.detectedAt)}</td>
+                  <tr key={item.kind==="alert" ? `db-${item.data.service}-${item.data.id}` : `${item.kind}-${item.data.id ?? idx}`}
+                    {...(open ? { className: "tbl-row-click", ...rowActivation(open, `Open ${kind} ${c.title}`) } : {})}>
+                    <td><SevMark level={item.data.severity}/></td>
+                    <td className="al-title" title={(item.kind==="alert"||item.kind==="advisory") && item.data.description || c.title}>{c.title}</td>
+                    <td>{c.service}</td>
+                    <td className="queue-entity trunc" title={c.entity !== "—" ? c.entity : undefined}>{c.entity}</td>
+                    <td>{!open && link
+                      ? <a href={link} target="_blank" rel="noopener noreferrer" className="portal-link" aria-label="Open advisory in M365 admin center">Open <ExternalLink size={11}/></a>
+                      : <Badge label={c.status} tone={c.tone}/>}</td>
+                    <td>{c.assignee}</td>
+                    <td className="al-date" title={fmtDate(when)}>{relTime(when) || fmtDate(when)}</td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
-          {filtered.length < unified.length && <div className="tbl-count">{filtered.length} of {unified.length} open items</div>}
+          {filtered.length < everything.length && <div className="tbl-count">{filtered.length} of {everything.length} open items</div>}
         </div>
       </section>
 

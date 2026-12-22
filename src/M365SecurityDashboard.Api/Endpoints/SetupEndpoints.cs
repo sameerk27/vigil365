@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using M365SecurityDashboard.Api.Data;
+using M365SecurityDashboard.Api.Data.Tenancy;
 using M365SecurityDashboard.Api.Models;
 using M365SecurityDashboard.Api.Services;
 
@@ -10,12 +11,17 @@ namespace M365SecurityDashboard.Api.Endpoints;
 /// <summary>First-run setup: onboarding checklist, Graph permission reference, and the admin-only Graph credential wizard.</summary>
 public static class SetupEndpoints
 {
+    private static async Task<IReadOnlyList<SetupPermissionStatus.Item>> ReadPermissionsAsync(
+        AppDbContext db, CollectionRun? lastRun, ITenantContext tenant, GraphPermissionObservations observations, CancellationToken ct) =>
+        SetupPermissionStatus.Evaluate(lastRun is not null, SetupPermissionStatus.FailedSources(lastRun?.SourceFailureDetails),
+            await db.PurviewAuditStates.AsNoTracking().Select(s => s.Status).ToListAsync(ct), observations.For(tenant.Current));
+
     public static void MapSetupEndpoints(this WebApplication app)
     {
         // First-run / setup progress. Drives the onboarding checklist so a fresh install
         // gets "do these things" instead of a dashboard full of empty cards. Analyst-
         // readable; every signal comes from state the app already persists.
-        app.MapGet("/api/setup/status", async (AppDbContext db, TenantGraphCredentials graphCreds, CancellationToken ct) =>
+        app.MapGet("/api/setup/status", async (AppDbContext db, TenantGraphCredentials graphCreds, ITenantContext tenant, GraphPermissionObservations observations, CancellationToken ct) =>
         {
             var graphConfigured = await graphCreds.IsConfiguredAsync(ct);
 
@@ -25,7 +31,13 @@ public static class SetupEndpoints
             var hasCollected = lastRun is { Status: CollectionStatus.Completed };
 
             // A permission gap shows up as a source failure on an otherwise-complete run.
-            var permissionGaps = lastRun?.SourceFailures ?? 0;
+            // Optional permissions never hold the step back, but the step says when one is missing.
+            var permissions = await ReadPermissionsAsync(db, lastRun, tenant, observations, ct);
+            var missing = permissions.Where(p => p.Status == SetupPermissionStatus.Missing).ToList();
+            var permissionGaps = (lastRun?.SourceFailures ?? 0) + missing.Count(p => !p.Optional);
+            var optionalMissing = missing.Where(p => p.Optional).ToList();
+            var permissionNote = optionalMissing.Count == 0 ? null
+                : $"Optional and not granted: {string.Join("; ", optionalMissing.Select(p => $"{p.Permission} ({string.Join(", ", p.Features)})"))}.";
 
             var cfg = await db.NotificationSettings.AsNoTracking().FirstOrDefaultAsync(ct);
             var notificationsConfigured =
@@ -58,44 +70,21 @@ public static class SetupEndpoints
                 completedCount = steps.Count(s => s.done),
                 totalCount = steps.Length,
                 steps,
+                permissionNote,
             });
         }).RequireAuthorization("RequireAnalyst");
 
         // Live permissions reference: every collector source, its required Graph
         // application permission, and whether the last run could actually read it.
         // Turns "which permission do I need?" into a page instead of a support ticket.
-        app.MapGet("/api/setup/permissions", async (AppDbContext db, CancellationToken ct) =>
+        app.MapGet("/api/setup/permissions", async (AppDbContext db, ITenantContext tenant, GraphPermissionObservations observations, CancellationToken ct) =>
         {
             var lastRun = await db.CollectionRuns.AsNoTracking()
                 .OrderByDescending(r => r.Id)
                 .FirstOrDefaultAsync(ct);
 
-            // Sources that failed on the most recent run — most commonly a permission gap.
-            var failedSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (lastRun?.SourceFailureDetails is { } details)
-            {
-                try
-                {
-                    foreach (var f in JsonSerializer.Deserialize<List<Dictionary<string, string>>>(details) ?? [])
-                        if (f.TryGetValue("source", out var s)) failedSources.Add(s);
-                }
-                catch { /* malformed detail — treat as no known failures */ }
-            }
-
-            var items = GraphErrorHint.AllRequirements()
-                .GroupBy(r => r.Permission)
-                .Select(g => new
-                {
-                    permission = g.Key,
-                    features = g.Select(r => r.Source).OrderBy(s => s).ToArray(),
-                    // "granted" is a best-effort inference from the last run: a source that
-                    // failed is almost certainly missing its permission; one that ran is fine.
-                    // Null when there is no run yet to judge from.
-                    status = lastRun is null ? "unknown"
-                        : g.Any(r => failedSources.Contains(r.Source)) ? "missing" : "granted",
-                })
-                .OrderBy(x => x.permission)
-                .ToList();
+            var items = (await ReadPermissionsAsync(db, lastRun, tenant, observations, ct))
+                .Select(i => new { permission = i.Permission, features = i.Features, status = i.Status, optional = i.Optional });
 
             return Results.Ok(new { hasRun = lastRun is not null, permissions = items });
         }).RequireAuthorization("RequireAnalyst");

@@ -143,7 +143,7 @@ export function ActivityFeedPage() {
                       <td className="al-date" title={fmtDate(e.occurredAt)}>{relTime(e.occurredAt) || fmtDate(e.occurredAt)}</td>
                       <td className="cell-strong">{e.actorUpn ?? e.actorApp ?? "—"}</td>
                       <td title={e.category ?? undefined}>{e.activity}</td>
-                      <td className="trunc" title={e.targetName ?? undefined}>{e.targetName ?? "—"}</td>
+                      <td className="trunc cell-cap" title={e.targetName ?? undefined}>{e.targetName ?? "—"}</td>
                       <td>{e.result ? <Badge label={e.result.charAt(0).toUpperCase() + e.result.slice(1)} tone={resultTone(e.result)}/> : "—"}</td>
                     </tr>
                   ))}

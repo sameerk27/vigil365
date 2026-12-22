@@ -74,3 +74,16 @@ test('Licence posture says why every check is Unknown when the licences could no
   await page.goto('/#/posture');
   await expect(page.getByRole('status').filter({ hasText: 'Every check shows as Unknown' })).toContainText('Directory.Read.All');
 });
+
+test('Licence posture: the Checks table fits a laptop screen with a long licence name', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const sample = postureSample();
+  sample.findings.forEach(f => { if (f.licensedBy) f.licensedBy = 'Microsoft 365 E5 Developer (without Windows and Audio Conferencing)'; });
+  await signIn(page, { mode: 'Single', role: 'Viewer', api: { 'GET /api/posture': sample } });
+  await page.goto('/#/posture');
+  const table = page.getByRole('table', { name: 'Checks' });
+  await expect(table).toContainText('without Windows and Audio Conferencing');
+  const { needed, available } = await table.evaluate(t => ({ needed: t.scrollWidth, available: t.parentElement!.clientWidth }));
+  expect(needed).toBeLessThanOrEqual(available);
+  await page.screenshot({ path: test.info().outputPath('checks.png'), fullPage: true });
+});

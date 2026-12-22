@@ -1,8 +1,8 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import { AlertTriangle } from "lucide-react";
-import { ConfirmRequest, registerConfirmHandler } from "../services/confirm";
+import { ConfirmAnswer, ConfirmRequest, registerConfirmHandler } from "../services/confirm";
 
-type Pending = ConfirmRequest & { resolve: (ok: boolean) => void };
+type Pending = ConfirmRequest & { resolve: (ok: ConfirmAnswer) => void };
 
 /**
  * Host for confirmAction(). Render once, near ToastContainer.
@@ -17,12 +17,12 @@ export function ConfirmDialog() {
 
   const handler = useCallback((r: ConfirmRequest) => {
     returnFocusRef.current = document.activeElement as HTMLElement | null;
-    return new Promise<boolean>(resolve => setPending({ ...r, resolve }));
+    return new Promise<ConfirmAnswer>(resolve => setPending({ ...r, resolve }));
   }, []);
 
   useEffect(() => registerConfirmHandler(handler), [handler]);
 
-  const close = useCallback((ok: boolean) => {
+  const close = useCallback((ok: ConfirmAnswer) => {
     setPending(prev => { prev?.resolve(ok); return null; });
     // Return focus to whatever opened the dialog.
     returnFocusRef.current?.focus?.();
@@ -35,7 +35,7 @@ export function ConfirmDialog() {
   useEffect(() => {
     if (!pending) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); close(false); return; }
+      if (e.key === "Escape") { e.preventDefault(); close(null); return; }
       if (e.key !== "Tab") return;
       const nodes = dialogRef.current?.querySelectorAll<HTMLElement>("button");
       if (!nodes?.length) return;
@@ -50,7 +50,7 @@ export function ConfirmDialog() {
   if (!pending) return null;
 
   return (
-    <div className="confirm-backdrop" onClick={() => close(false)}>
+    <div className="confirm-backdrop" onClick={() => close(null)}>
       <div className="confirm-dialog" ref={dialogRef} role="alertdialog" aria-modal="true"
         aria-labelledby="confirm-title" aria-describedby="confirm-msg"
         onClick={e => e.stopPropagation()}>
@@ -60,6 +60,7 @@ export function ConfirmDialog() {
         </div>
         <p id="confirm-msg" className="confirm-msg">{pending.message}</p>
         <div className="confirm-actions">
+          {pending.choice && <button type="button" className="btn-cancel" onClick={() => close(null)}>Cancel</button>}
           <button type="button" className="btn-cancel" onClick={() => close(false)}>
             {pending.cancelLabel ?? "Cancel"}
           </button>

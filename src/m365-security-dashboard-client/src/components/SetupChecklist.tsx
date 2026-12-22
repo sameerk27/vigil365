@@ -4,7 +4,7 @@ import { apiBase, apiFetch, crossNavigate } from "../services/api";
 import { Badge, Card, InlineError } from "./SharedComponents";
 
 type SetupStep = { key: string; label: string; done: boolean; hint: string; page: string };
-type SetupStatus = { complete: boolean; completedCount: number; totalCount: number; steps: SetupStep[] };
+type SetupStatus = { complete: boolean; completedCount: number; totalCount: number; steps: SetupStep[]; /** Optional permissions that are missing. */ permissionNote?: string | null };
 
 /** The server marks permissions done when no source has failed, which is also true before anything
  *  has been collected. Until a collection finishes, nothing has been checked. */
@@ -47,6 +47,8 @@ export function SetupChecklist({ refreshKey, always = false }: { refreshKey: num
     : null;
   const steps = readSteps(status.steps);
   const doneCount = steps.filter(s => s.done).length;
+  // Overview is for the security figures, so it lists only what is left to do.
+  const shown = always ? steps : steps.filter(s => !s.done);
 
   // Once everything is done, clear any stale dismissal and stop rendering.
   if (status.complete) {
@@ -69,7 +71,7 @@ export function SetupChecklist({ refreshKey, always = false }: { refreshKey: num
         </button>
       }>
       <ol className="setup-steps">
-        {steps.map(step => (
+        {shown.map(step => (
           <li key={step.key} className={`setup-step ${step.done ? "done" : ""}`}>
             <span className={`setup-tick${step.done ? " done" : ""}`} role="img" aria-label={step.done ? "Done" : "Not done"}>
               {step.done && <Check size={13} strokeWidth={3} aria-hidden="true"/>}
@@ -77,6 +79,7 @@ export function SetupChecklist({ refreshKey, always = false }: { refreshKey: num
             <div className="setup-step-body">
               <span className="setup-step-label">{step.label}</span>
               {!step.done && <span className="setup-step-hint">{step.hint}</span>}
+              {step.done && step.key === "permissions" && status.permissionNote && <span className="setup-step-hint">{status.permissionNote}</span>}
             </div>
             {!step.done && (
               <button type="button" className="setup-step-go"

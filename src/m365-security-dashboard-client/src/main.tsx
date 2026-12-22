@@ -21,6 +21,7 @@ import {
 } from "./services/types";
 import { apiBase, apiFetch, publicFetch, AuthContext, initMsal, acApi, AUTO_REFRESH_SEC, useAuth, registerNavHandler, registerRefreshHandler, setEditionMode, isMspMode } from "./services/api";
 import { panelName } from "./services/panelNames";
+import { readAlertFeed, uniqueById, type AlertPage } from "./services/alertFeed";
 import { showToast } from "./services/toast";
 import { ToastContainer } from "./components/ToastContainer";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -227,7 +228,7 @@ function Sidebar({ page, setPage, alertCounts, collapsed, onToggleCollapse, acco
                 {!collapsed && <span className="nav-label">{s.label}</span>}
                 {!collapsed && s.id === "clients" && <span className="nav-badge tone-msp">MSP</span>}
                 {!collapsed && count>0 && (
-                  <span className={`nav-badge tone-${SECTION_BADGE_TONE[s.id] ?? "neutral"}`}>
+                  <span className={`nav-badge tone-${SECTION_BADGE_TONE[s.id] ?? "neutral"}`} title={`${count} open`}>
                     {count > 99 ? "99+" : count}
                   </span>
                 )}
@@ -330,12 +331,6 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
     return () => window.removeEventListener("timezone-changed", handler);
   }, []);
 
-  // Track the alert count at the time the user last visited each page.
-  // Badge = current count − seen count (only new items show as unread).
-  const [seenCounts, setSeenCounts] = useState<Record<string,number>>(() => {
-    try { return JSON.parse(localStorage.getItem('m365-seen') ?? '{}'); } catch { return {}; }
-  });
-
   // Row density. Analysts scanning queues for hours want more rows per screen;
   // spacing tightens but type size never does.
   useEffect(() => {
@@ -352,9 +347,8 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
   const [devices, setDevices] = useState<DevicesData|null>(null);
   const [serviceHealth, setServiceHealth] = useState<ServiceHealthData|null>(null);
   const [allAlerts, setAllAlerts] = useState<SecurityAlert[]>([]);
-  // Server-side total for the open-alert query. The list itself is capped at 200,
-  // so this is what lets the UI say "showing 200 of N" instead of quietly
-  // disagreeing with Overview's full-DB count.
+  // Server-side total of open alerts. The list itself is capped (alertFeed.ts), so this
+  // lets the UI say what is not shown instead of quietly disagreeing with Overview's count.
   const [alertsTotal, setAlertsTotal] = useState(0);
   const [licenses, setLicenses] = useState<LicenseData|null>(null);
   const [inactiveUsers, setInactiveUsers] = useState<InactiveUsersData|null>(null);
@@ -462,6 +456,20 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
         .catch(() => { failed++; /* individual failure or timeout */ });
     };
 
+    // Both parts are stored together. A part that failed keeps its earlier rows.
+    const loadAlerts = async () => {
+      const { open, resolved } = await readAlertFeed(async query => {
+        let got: AlertPage | null = null;
+        await fetchOne<AlertPage>(`${apiBase}/api/alerts?${query}`, v => { got = v; });
+        return got;
+      });
+      if (ctrl.signal.aborted) return;
+      setAllAlerts(prev => uniqueById([
+        ...(open?.items ?? prev.filter(a => !a.isResolved)),
+        ...(resolved ?? prev.filter(a => a.isResolved))]));
+      if (open) setAlertsTotal(open.total);
+    };
+
     try {
       // Fire all requests simultaneously; each updates state as it resolves
       await Promise.allSettled([
@@ -470,8 +478,7 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
         fetchOne(`${apiBase}/api/dashboard/identity`, setIdentity),
         fetchOne(`${apiBase}/api/dashboard/devices`, setDevices),
         fetchOne(`${apiBase}/api/dashboard/servicehealth`, setServiceHealth),
-        fetchOne<{items: SecurityAlert[]; total: number}>(`${apiBase}/api/alerts?page=1&pageSize=200`,
-          v => { setAllAlerts(v.items ?? []); setAlertsTotal(v.total ?? (v.items?.length ?? 0)); }),
+        loadAlerts(),
         fetchOne(`${apiBase}/api/dashboard/licenses`, setLicenses),
         fetchOne(`${apiBase}/api/dashboard/inactive-users`, setInactiveUsers),
         fetchOne(`${apiBase}/api/dashboard/password-expiry`, setPasswordExpiry),
@@ -572,13 +579,15 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
 
   const newTriggeredCount = useMemo(() => triggeredAlerts.filter(a => a.status === "new").length, [triggeredAlerts]);
 
-  const alertCounts = useMemo(() => ({
-    identity: allAlerts.filter(a=>a.service==="EntraId").length + (mdiAlerts?.total??0) + (riskDetections?.total??0) + (identityHealth?.total??0),
-    devices: allAlerts.filter(a=>a.service==="Intune").length,
-    email: allAlerts.filter(a=>a.service==="ExchangeOnline").length,
+  // Open work only: a badge falls when something is dealt with, not when its page is opened.
+  const openAlerts = useMemo(() => allAlerts.filter(a => !a.isResolved), [allAlerts]);
+  const alertCounts = useMemo((): Record<string, number> => ({
+    identity: openAlerts.filter(a=>a.service==="EntraId").length + (mdiAlerts?.total??0) + (riskDetections?.total??0) + (identityHealth?.total??0),
+    devices: openAlerts.filter(a=>a.service==="Intune").length,
+    email: openAlerts.filter(a=>a.service==="ExchangeOnline").length,
     // Security alerts only — service-health advisories have their own badge and
     // must not inflate the incidents count.
-    incidents: allAlerts.filter(a=>a.service!=="ServiceHealth").length + (defenderAlerts?.total??0) + (securityIncidents?.total??0),
+    incidents: (overview?.totalActive ?? openAlerts.filter(a=>a.service!=="ServiceHealth").length) + (defenderAlerts?.total??0) + (securityIncidents?.total??0),
     alertcenter: newTriggeredCount,
     servicehealth: serviceHealth?.total??0,
     licenses: (inactiveUsers?.inactive90Count??0)+(passwordExpiry?.expiringSoonCount??0),
@@ -586,26 +595,7 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
     signinmap: signInLocations?.failures??0,
     compliance: (mcasAlerts?.total??0) + (insiderRisk?.total??0),
     overview:0, network:0, users:0, setup:0
-  }), [allAlerts, serviceHealth, defenderAlerts, securityIncidents, inactiveUsers, passwordExpiry, conditionalAccess, signInLocations, mdiAlerts, riskDetections, identityHealth, mcasAlerts, insiderRisk, newTriggeredCount]);
-
-  // When you're on a page (or navigate to one), mark that page's current count as "seen".
-  useEffect(() => {
-    const current = (alertCounts as Record<string,number>)[page] ?? 0;
-    setSeenCounts(prev => {
-      if (prev[page] === current) return prev;
-      const updated = { ...prev, [page]: current };
-      try { localStorage.setItem('m365-seen', JSON.stringify(updated)); } catch {}
-      return updated;
-    });
-  }, [page, alertCounts]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Badge shows only the increase since last visit
-  const unreadCounts = useMemo(() => {
-    const r: Record<string,number> = {};
-    for (const [k, v] of Object.entries(alertCounts))
-      r[k] = Math.max(0, v - (seenCounts[k] ?? 0));
-    return r;
-  }, [alertCounts, seenCounts]);
+  }), [openAlerts, overview, serviceHealth, defenderAlerts, securityIncidents, inactiveUsers, passwordExpiry, conditionalAccess, signInLocations, mdiAlerts, riskDetections, identityHealth, mcasAlerts, insiderRisk, newTriggeredCount]);
 
   const activeSectionDef = sectionOf(page);
   const visibleTabs = activeSectionDef.pages.filter(p => (!p.adminOnly || auth.isAdmin) && (!p.mspOnly || isMspMode()));
@@ -633,7 +623,7 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
       {/* First tab stop: lets keyboard users jump the 8-section sidebar instead
           of tabbing through it on every page. */}
       <a className="skip-link" href="#main-content">Skip to main content</a>
-      <Sidebar page={page} setPage={setPage} alertCounts={unreadCounts}
+      <Sidebar page={page} setPage={setPage} alertCounts={alertCounts}
         collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed(c => !c)}
         account={account} onSignOut={onSignOut}/>
       <div className="main-area">
@@ -677,7 +667,7 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
               <button key={t.id} role="tab" aria-selected={page === t.id}
                 className={`ac-tab ${page === t.id ? "active" : ""}`}
                 onClick={() => setPage(t.id)}>
-                {t.label}{(unreadCounts[t.id] ?? 0) > 0 ? ` (${unreadCounts[t.id]})` : ""}
+                {t.label}{(alertCounts[t.id] ?? 0) > 0 ? ` (${alertCounts[t.id]})` : ""}
               </button>
             ))}
           </div>
@@ -732,7 +722,8 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
         )}
         </main>
       </div>
-      {selectedAlert&&<AlertDetailModal alert={selectedAlert} allAlerts={allAlerts} onSelectAlert={setSelectedAlert} onClose={()=>setSelectedAlert(null)}/>}
+      {selectedAlert&&<AlertDetailModal alert={selectedAlert} allAlerts={allAlerts} onSelectAlert={setSelectedAlert}
+        onSaved={(id, change) => setAllAlerts(prev => prev.map(a => a.id === id ? { ...a, ...change } as SecurityAlert : a))} onClose={()=>setSelectedAlert(null)}/>}
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} alerts={allAlerts}
         pages={searchPages} onOpenAlert={a => setSelectedAlert(a)} onNavigatePage={setPage}/>
     </div>

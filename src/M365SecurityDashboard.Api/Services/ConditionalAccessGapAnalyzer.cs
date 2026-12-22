@@ -79,7 +79,7 @@ public static class ConditionalAccessGapAnalyzer
         var reportOnly = policies.Where(IsReportOnly).ToList();
         if (reportOnly.Count > 0)
         {
-            findings.Add(new Finding("medium", $"{reportOnly.Count} policy(ies) are report-only",
+            findings.Add(new Finding("medium", $"{Policies(reportOnly.Count)} report-only",
                 $"Report-only policies do not enforce controls: {string.Join(", ", reportOnly.Take(5).Select(p => $"\"{p.Name}\""))}{(reportOnly.Count > 5 ? "…" : "")}.",
                 "Review report-only impact, then switch to On to start enforcing."));
         }
@@ -88,7 +88,7 @@ public static class ConditionalAccessGapAnalyzer
         var disabled = policies.Where(IsDisabled).ToList();
         if (disabled.Count > 0)
         {
-            findings.Add(new Finding("low", $"{disabled.Count} policy(ies) are disabled",
+            findings.Add(new Finding("low", $"{Policies(disabled.Count)} disabled",
                 $"Disabled policies provide no protection: {string.Join(", ", disabled.Take(5).Select(p => $"\"{p.Name}\""))}{(disabled.Count > 5 ? "…" : "")}.",
                 "Enable them if intended, or delete stale policies to reduce confusion."));
         }
@@ -96,6 +96,8 @@ public static class ConditionalAccessGapAnalyzer
         var order = new Dictionary<string, int> { ["critical"] = 0, ["high"] = 1, ["medium"] = 2, ["low"] = 3 };
         return findings.OrderBy(f => order.GetValueOrDefault(f.Severity, 4)).ToList();
     }
+
+    private static string Policies(int n) => n == 1 ? "1 policy is" : $"{n} policies are";
 
     /// <summary>Parses a raw Graph conditionalAccess policy element into the analysis view.</summary>
     public static CaPolicyView Parse(JsonElement p)

@@ -254,6 +254,10 @@ describe("Policy controls follow the server's roles (ui-10, cli-8)", () => {
     expect(clientOnly).toBeChecked();
     expect(clientOnly).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Rule name"), "Contoso guest invites");
+    // Saving without a metric is refused: it used to watch critical alerts without saying so.
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    expect(posts).toHaveLength(0);
+    await userEvent.selectOptions(screen.getByLabelText("Metric to Watch"), "riskyUsersCount");
     await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(posts).toHaveLength(1);
@@ -379,5 +383,46 @@ describe("Notification permalinks in MSP mode (cli-5)", () => {
     await waitFor(() => expect(toasts.map(t => t.message).join()).toMatch(/no longer in the active queue/));
     expect(toasts[0].message.startsWith("Contoso Ltd:")).toBe(false);
     expect(getSelectedTenantId()).toBe(contoso);
+  });
+});
+
+describe("Editing a rule", () => {
+  const edit = async (p: AlertPolicy, status = 200) => {
+    const puts: Record<string, unknown>[] = [];
+    mockApi({ [`PUT /api/alert-policies/${p.id}`]: ({ body }) => {
+      puts.push(body as Record<string, unknown>);
+      return { status, body: {} };
+    } });
+    renderPage("Admin", { policies: [p] });
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    return puts;
+  };
+  const seeded = (extra: Partial<AlertPolicy> = {}) => policy({ severity: "medium" as AlertPolicy["severity"], metric: "serviceIssueCount",
+    condition: "Active M365 service issues ≥ 5", suppressionMinutes: 240, ...extra });
+
+  it("shows the severity and metric the rule has, and keeps what the form does not show", async () => {
+    const puts = await edit(seeded());
+    expect(screen.getByLabelText("Severity")).toHaveValue("Medium");
+    expect(screen.getByLabelText("Metric to Watch")).toHaveDisplayValue("Active M365 service issues");
+    await userEvent.clear(screen.getByLabelText(/^Threshold/));
+    await userEvent.type(screen.getByLabelText(/^Threshold/), "8");
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect(puts[0]).toMatchObject({ severity: "Medium", threshold: 8, suppressionMinutes: 240, condition: "Active M365 service issues ≥ 8" });
+  });
+
+  it("a refused save keeps the form and its edits", async () => {
+    await edit(seeded(), 500);
+    await userEvent.type(screen.getByLabelText("Rule name"), " edited");
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
+    await waitFor(() => expect(toasts.at(-1)).toMatchObject({ type: "error" }));
+    expect(screen.getByLabelText("Rule name")).toHaveValue("Risky sign-ins spike edited");
+  });
+
+  it("a spike rule offers only metrics that have history", async () => {
+    await edit(seeded({ kind: "anomaly", metric: "riskyUsersCount" }));
+    const options = within(screen.getByLabelText("Trend Metric to Watch")).getAllByRole("option").map(o => (o as HTMLOptionElement).value);
+    expect(options).toContain("riskyUsersCount");
+    expect(options).not.toContain("mfaMissingCount");
   });
 });
