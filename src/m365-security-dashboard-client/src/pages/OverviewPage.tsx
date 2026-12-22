@@ -1,10 +1,11 @@
 import React, { useMemo } from "react";
-import { Monitor, Activity, ShieldAlert, TrendingUp, ChevronRight, User, Database, Bell, CheckCircle } from "lucide-react";
+import { Monitor, Activity, ShieldAlert, TrendingUp, ChevronRight, User, Database, Bell } from "lucide-react";
 import { Overview, SecureScore, IdentityData, DevicesData, ServiceHealthData, SecurityAlert, DefenderAlertsData, SecurityIncidentsData, AlertPolicy, TriggeredAlert } from "../services/types";
-import { pctTone, fmtShort, fmtService, fmtDefenderSource, relTime, fmtDate, fmtFullTime, sevClass } from "../services/utils";
+import { scoreTone, toneColor, fmtShort, fmtService, fmtDefenderSource, relTime, fmtDate, fmtFullTime, sevClass } from "../services/utils";
 import { crossNavigate } from "../services/api";
-import { Card, CircleGauge, LineChart, StatBox, SectHdr, Badge, EmptyState, RelativeTime, rowActivation, ProgressBar, MiniBarChart } from "../components/SharedComponents";
+import { Card, CircleGauge, LineChart, StatBox, SectHdr, Badge, EmptyState, RelativeTime, rowActivation, ProgressBar, MiniBarChart, ExportDropdown } from "../components/SharedComponents";
 import { SetupChecklist } from "../components/SetupChecklist";
+import { ServiceHealthGrid, serviceStatuses } from "../components/ServiceHealthGrid";
 import { CollectionHealthCard } from "../components/CollectionHealthCard";
 
 // Rank for sorting alerts by severity in the Overview's "recent high-severity" table.
@@ -23,10 +24,6 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
   // Security alerts only — service-health advisories are availability noise and
   // live in their own card, never in the alert feed or counts.
   const activeAlerts = useMemo(() => alerts.filter(a => !a.isResolved && a.service !== "ServiceHealth"), [alerts]);
-  // Service Health's own list when it has loaded, so this card and that page agree.
-  const advisories = useMemo<{ title: string; severity: string; detectedAt: string }[]>(
-    () => serviceHealth?.issues?.length ? serviceHealth.issues : alerts.filter(a => !a.isResolved && a.service === "ServiceHealth"),
-    [serviceHealth, alerts]);
 
   const mfaPct = (identity?.mfa.total??0) > 0 ? (identity?.mfa.percentage??0) : 0;
   const mfaKnown = (identity?.mfa.total??0) > 0;
@@ -79,16 +76,35 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
   // Secure Score hero gauge (r=52 → circumference ≈ 326.73; dash grows with the score).
   const scoreOk = !!secureScore?.configured && !secureScore.error;
   const scorePct = scoreOk ? secureScore!.percentage : 0;
-  const scoreTone = scoreOk ? pctTone(scorePct) : "neutral";
-  const scoreRing = !scoreOk ? "var(--color-faint)"
-    : scoreTone === "good" ? "var(--status-good-icon)"
-    : scoreTone === "warning" ? "var(--status-warn-icon)" : "var(--status-error-icon)";
+  const scoreRing = scoreOk ? toneColor(scoreTone(scorePct)) : "var(--color-faint)";
   const GAUGE_CIRC = 2 * Math.PI * 52;
   const scoreDash = `${((scorePct / 100) * GAUGE_CIRC).toFixed(1)} ${GAUGE_CIRC.toFixed(1)}`;
   const scoreUpdated = scoreOk ? secureScore!.trend?.at(-1)?.date : undefined;
+  // Points gained or lost since the newest reading that is at least a week old.
+  // Null when no reading goes back that far: a shorter gap is not "this week".
+  const scoreWeek = useMemo(() => {
+    const t = (secureScore?.trend ?? []).filter(p => p.maxScore > 0 && p.score > 0);
+    const last = t.at(-1);
+    if (!last) return null;
+    const cut = new Date(last.date).getTime() - 7 * 864e5;
+    const before = t.filter(p => new Date(p.date).getTime() <= cut).at(-1);
+    return before ? Math.round(last.score - before.score) : null;
+  }, [secureScore]);
+  const services = useMemo(() => serviceStatuses(serviceHealth?.issues ?? []), [serviceHealth]);
+  const healthyServices = services.filter(s => s.status === "No open issue").length;
+  const summaryRows = [
+    { Measure: "Secure Score", Value: scoreOk ? `${scorePct}%` : "Not available" },
+    { Measure: "Open alerts", Value: String(openTotal) },
+    ...Object.entries(sevCounts).map(([sev, n]) => ({ Measure: `${sev} alerts`, Value: String(n) })),
+    { Measure: "MFA coverage", Value: mfaKnown ? `${mfaPct}%` : "Not available" },
+    { Measure: "Devices compliant", Value: devices && !devTotalUnknown ? `${devComplPct}%` : "Not available" },
+    ...(serviceHealth ? services.map(s => ({ Measure: `Service: ${s.name}`, Value: s.status })) : []),
+    { Measure: "Last collected", Value: overview?.lastRun?.completedAt ?? "Never" },
+  ];
 
   return (
     <div className="page">
+      <ExportDropdown header rows={summaryRows} filename="overview.csv"/>
       <SetupChecklist refreshKey={healthRefreshKey}/>
       {(() => {
         // Branch on the run's status, not just completedAt — an in-progress or
@@ -101,9 +117,10 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
         const stale = ageMin != null && ageMin > 45; // > ~3 collection cycles
         const failed = lr?.sourceFailures ?? 0;
         const ok = !!completed && !stale && failed === 0;
-        const tone: "good" | "warn" | "neutral" = runFailed ? "warn" : !completed ? "neutral" : ok ? "good" : "warn";
+        // All well: the header already says when data was last collected.
+        if (ok) return null;
+        const tone: "warn" | "neutral" = runFailed || completed ? "warn" : "neutral";
         const c = {
-          good:    { bg: "var(--status-good-bg)",  bd: "var(--status-good-border)",  fg: "var(--status-good-text)",  dot: "var(--status-good-icon)" },
           warn:    { bg: "var(--status-warn-bg)",  bd: "var(--status-warn-border)",  fg: "var(--status-warn-text)",  dot: "var(--status-warn-icon)" },
           neutral: { bg: "var(--color-raised)",    bd: "var(--color-border)",        fg: "var(--color-muted)",       dot: "var(--color-faint)" },
         }[tone];
@@ -154,7 +171,10 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
           <div className="ov-score-text">
             <div className="kpi-l">Microsoft Secure Score</div>
             <div className="ov-score-desc">{scoreOk
-              ? <>Configuration posture across the tenant.{scoreUpdated && <><br/>Updated {fmtShort(scoreUpdated)}.</>}</>
+              ? <>{scoreWeek == null ? "Configuration posture across the tenant."
+                  : scoreWeek === 0 ? "No change this week."
+                  : `${scoreWeek > 0 ? "Up" : "Down"} ${Math.abs(scoreWeek)} point${Math.abs(scoreWeek) === 1 ? "" : "s"} this week.`}
+                  {scoreUpdated && <><br/>Updated {fmtShort(scoreUpdated)}.</>}</>
               : secureScore?.error ? "Couldn't load this cycle — retry the refresh."
               : dataLoading ? "Loading Secure Score…"
               : "Run a collection to populate Secure Score."}</div>
@@ -178,7 +198,7 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
             <div className="kpi-l">MFA coverage</div>
             <div className="ov-kpi-v">{mfaKnown ? `${mfaPct}%` : "—"}</div>
             {mfaKnown
-              ? <ProgressBar pct={mfaPct} color={mfaPct >= 95 ? "var(--status-good-icon)" : mfaPct >= 80 ? "var(--status-warn-icon)" : "var(--status-error-icon)"}/>
+              ? <ProgressBar pct={mfaPct}/>
               : <div className="ov-kpi-delta">{identity?.configured ? "needs Reports.Read.All" : "no data yet"}</div>}
           </button>
           <button type="button" className="card ov-kpi" onClick={() => crossNavigate({ page: "devices" })}
@@ -186,7 +206,7 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
             <div className="kpi-l">Devices compliant</div>
             <div className="ov-kpi-v">{devices && !devTotalUnknown ? `${devComplPct}%` : "—"}</div>
             {devices && !devTotalUnknown
-              ? <ProgressBar pct={devComplPct} color={devComplPct >= 90 ? "var(--status-good-icon)" : devComplPct >= 70 ? "var(--status-warn-icon)" : "var(--status-error-icon)"}/>
+              ? <ProgressBar pct={devComplPct}/>
               : <div className="ov-kpi-delta">{devTotalUnknown ? "device total not read" : "no data yet"}</div>}
           </button>
         </div>
@@ -206,21 +226,13 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
             : <EmptyState message="No open alerts"/>}
         </Card>
         <Card title="Service health"
-          badge={<Badge label={advisories.length > 0 ? `${advisories.length} open` : "All operational"} tone={advisories.length > 0 ? "warning" : "good"}/>}
-          action={<button className="btn-export" onClick={() => crossNavigate({ page: "servicehealth" })}>Service Health <ChevronRight size={13}/></button>}>
-          {advisories.length > 0 ? (
-            <div className="mini-list">
-              {advisories.slice(0, 5).map((a, i) => (
-                <div key={i} className="mini-row al-clickable" {...rowActivation(() => crossNavigate({ page: "servicehealth" }))} title={fmtFullTime(a.detectedAt)}>
-                  <span className={sevClass(a.severity)}/>
-                  <span className="mr-user">{a.title}</span>
-                  <span className="mr-date">{fmtShort(a.detectedAt)}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState icon={<CheckCircle size={24} color="var(--status-good-icon)"/>} message="No open service advisories"/>
-          )}
+          badge={serviceHealth
+            ? <Badge label={`${healthyServices} of ${services.length} healthy`} tone={healthyServices === services.length ? "good" : "warning"}/>
+            : <Badge label="No data" tone="neutral"/>}
+          action={<button className="ov-link" onClick={() => crossNavigate({ page: "servicehealth" })}>Details →</button>}>
+          {serviceHealth
+            ? <ServiceHealthGrid issues={serviceHealth.issues ?? []}/>
+            : <EmptyState message={dataLoading ? "Loading service health…" : collectionDone ? "Couldn't load service health this cycle. Refresh to try again." : "Run a collection to load service health"}/>}
         </Card>
       </div>
 
@@ -263,14 +275,14 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
           {secureScore?.configured&&trendData.length>1?(
             <>
               <div className="score-hero">
-                <CircleGauge pct={secureScore.percentage} size={80}/>
+                <CircleGauge pct={secureScore.percentage} size={80} color={scoreRing}/>
                 <div>
                   <div className="score-big">{secureScore.percentage}%</div>
                   <div className="score-meta">{Math.round(secureScore.currentScore)} / {Math.round(secureScore.maxScore)} pts</div>
                   <div className="score-meta" data-inline-style="inline-c98a9f1869">Updated {fmtShort(secureScore.trend.at(-1)?.date)}</div>
                 </div>
               </div>
-              <LineChart data={trendData}/>
+              <div className="trend-chart"><LineChart data={trendData}/></div>
             </>
           ):(
             <EmptyState message={
@@ -435,7 +447,7 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
           const todayAlerts = triggered.filter(a => new Date(a.triggeredAt).toDateString() === new Date().toDateString()).length;
           const recent3 = [...triggered].sort((a,b)=>new Date(b.triggeredAt).getTime()-new Date(a.triggeredAt).getTime()).slice(0,3);
           return (
-            <Card title="Alert Policies" action={<button className="btn-export" onClick={onNavigateAlertCenter}>View All</button>}>
+            <Card title="Alert rules" action={<button className="btn-export" onClick={onNavigateAlertCenter}>View All</button>}>
               <div className="stat-row2">
                 <StatBox value={enabledPolicies} label="Active Policies"/>
                 <StatBox value={todayAlerts} label="Triggered Today" color={todayAlerts>0?"var(--status-error-text)":undefined}/>

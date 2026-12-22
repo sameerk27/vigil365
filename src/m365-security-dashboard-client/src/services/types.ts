@@ -202,6 +202,7 @@ export interface TriggeredAlert {
   status: "new" | "acknowledged" | "snoozed" | "auto_resolved" | "resolved";
   acknowledgedAt?: string;
   acknowledgedBy?: string;
+  resolvedAt?: string | null;
   snoozedUntil?: string;
   snoozedBy?: string;
   belowThresholdStreakCount?: number;

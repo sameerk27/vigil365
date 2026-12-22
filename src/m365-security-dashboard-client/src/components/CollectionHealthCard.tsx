@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Database, AlertTriangle } from "lucide-react";
 import { apiBase, apiFetch, crossNavigate } from "../services/api";
-import { Card, Badge, EmptyState, StatBox, SectHdr, RelativeTime } from "./SharedComponents";
+import { Card, Badge, EmptyState, RelativeTime } from "./SharedComponents";
 
 interface CollectionRunInfo {
   id: number;
@@ -39,7 +39,7 @@ export function CollectionHealthCard({ refreshKey }: { refreshKey: number }) {
   const tone: "good"|"warning"|"error" = !last ? "warning" : last.status === "Failed" ? "error" : last.sourceFailures > 0 ? "warning" : "good";
 
   return (
-    <Card title="Collection Health"
+    <Card title="Collection health"
       className="act-collection-card"
       badge={<Badge label={!last ? "No runs" : healthy ? "Healthy" : last.status === "Failed" ? "Failed" : `${last.sourceFailures} source issue${last.sourceFailures!==1?"s":""}`} tone={tone}/>}
       action={
@@ -59,30 +59,22 @@ export function CollectionHealthCard({ refreshKey }: { refreshKey: number }) {
         <EmptyState icon={<Database size={22}/>} message="No collection has run yet"/>
       ) : (
         <>
-          <div className="stat-row3">
-            <StatBox value={last.alertsUpserted} label="Alerts Collected"/>
-            <StatBox value={`${(durationMs/1000).toFixed(1)}s`} label="Duration"/>
-            <StatBox value={last.sourceFailures} label="Source Failures" color={last.sourceFailures>0?"var(--status-error-text)":undefined}/>
-          </div>
-          <div className="mini-row" data-inline-style="inline-ec2b8ab1dd">
-            <span className="mr-date"><RelativeTime iso={last.completedAt ?? last.startedAt} prefix="Last run "/></span>
-            <Badge label={`${finished.length} recent run${finished.length!==1?"s":""}`} tone="neutral"/>
-          </div>
-          {failures.length > 0 ? (
-            <div className="mini-list" data-inline-style="inline-5313025c2e">
-              <SectHdr>FAILING SOURCES</SectHdr>
-              {failures.map((f,i)=>(
-                <button key={i} type="button" className="mini-row failing-source-row" title={f.error}
-                  onClick={() => crossNavigate({ page: "alertcenter", tab: "runs" })}>
-                  <AlertTriangle size={11} color="var(--sev-high-icon)"/>
-                  <span className="mr-user">{f.source}</span>
-                  <span className="mr-date trunc" data-inline-style="inline-08aec67817">{f.error}</span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="mini-row" data-inline-style="inline-dfaa083961">
-              <span data-inline-style="inline-94b6caffd5">All data sources collected without errors on the last run</span>
+          <dl className="coll-rows">
+            <div><dt>Last run</dt><dd><RelativeTime iso={last.completedAt ?? last.startedAt}/> · {last.alertsUpserted.toLocaleString("en-GB")} alert{last.alertsUpserted === 1 ? "" : "s"}</dd></div>
+            <div><dt>Duration</dt><dd>{last.completedAt ? `${(durationMs / 1000).toFixed(1)}s` : "—"}</dd></div>
+            <div><dt>Source failures</dt><dd className={last.sourceFailures > 0 ? "txt-error" : "txt-good"}>{last.sourceFailures > 0 ? last.sourceFailures : "None"}</dd></div>
+          </dl>
+          {failures.length > 0 && (
+            <div className="coll-warn">
+              <AlertTriangle size={15} aria-hidden="true"/>
+              <div>
+                {failures.length === 1 ? "One source" : `${failures.length} sources`} failed on the last run. Counts may understate.
+                {failures.map((f, i) => (
+                  <button key={i} type="button" title={f.error} onClick={() => crossNavigate({ page: "alertcenter", tab: "runs" })}>
+                    <b>{f.source}</b> {f.error}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </>

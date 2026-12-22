@@ -46,7 +46,7 @@ export function setUtcMode(utc: boolean) {
 
 // Date formatting: exactly two formats app-wide — fmtDate (date + time) and
 // fmtShort (date only). Both add the year automatically when it isn't the
-// current year, and both pin en-US so output never varies by system locale.
+// current year, and both pin en-GB so output never varies by system locale.
 function fmtCalendar(iso: string | undefined, withTime: boolean): string {
   if (!iso) return "–";
   const d = new Date(iso);
@@ -58,7 +58,7 @@ function fmtCalendar(iso: string | undefined, withTime: boolean): string {
     ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}),
     ...(_utcMode ? { timeZone: "UTC" } : {}),
   };
-  return withTime ? d.toLocaleString("en-US", opts) : d.toLocaleDateString("en-US", opts);
+  return withTime ? d.toLocaleString("en-GB", opts) : d.toLocaleDateString("en-GB", opts);
 }
 
 export function fmtDate(iso?: string): string { return fmtCalendar(iso, true); }
@@ -152,6 +152,14 @@ export function sevTone(s?: string): Tone {
 export function pctTone(p: number, goodThresh = 90, warnThresh = 70): Tone {
   return p >= goodThresh ? "good" : p >= warnThresh ? "warning" : p > 0 ? "error" : "neutral";
 }
+
+/** Secure Score and control-area scores: few tenants reach 90%, so the bar is lower than for coverage. */
+export const scoreTone = (p: number): Tone => pctTone(p, 70, 55);
+
+export const toneColor = (t: Tone): string => ({
+  good: "var(--status-good-icon)", warning: "var(--status-warn-icon)", error: "var(--status-error-icon)",
+  neutral: "var(--color-faint)", info: "var(--color-primary)",
+})[t];
 
 export function fmtCountdown(sec: number): string {
   const m = Math.floor(sec / 60), s = sec % 60;
@@ -249,7 +257,7 @@ export function relTime(iso?: string | null): string {
   if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
   if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
   if (diff < 604800000) return `${Math.floor(diff / 86400000)}d ago`;
-  return fmtShort(iso); // consistent en-US format, not system locale
+  return fmtShort(iso); // consistent en-GB format, not system locale
 }
 
 export function fmtFullTime(iso?: string | null): string {
@@ -310,14 +318,14 @@ export function policyCategoryLabel(category: string | null | undefined): string
 }
 
 /**
- * A calendar date ("2026-10-17") as "Oct 17, 2026". Report dates have no time or zone;
+ * A calendar date ("2026-10-17") as "17 Oct 2026". Report dates have no time or zone;
  * parsing them as instants would show them as a local time (and the wrong day west of UTC).
  */
 export function fmtDay(day?: string | null): string {
   if (!day) return "—";
   const [y, m, d] = day.slice(0, 10).split("-").map(Number);
   if (!y || !m || !d) return day;
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return new Date(y, m - 1, d).toLocaleDateString("en-GB", { month: "short", day: "numeric", year: "numeric" });
 }
 
 // ── Severity ordering (one scale app-wide; lower sorts first) ───────────────

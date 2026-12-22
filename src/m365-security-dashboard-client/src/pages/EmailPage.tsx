@@ -111,19 +111,19 @@ export function EmailPage({ alerts, emailProtection, onAlertClick }:
       </div>
 
       <Card title="Most targeted recipients"
-        action={targeted.length>0 ? <ExportDropdown rows={targeted.map(u=>({ User:u.user, Alerts:u.count, LastAlert:u.last??"" }))} filename="most-targeted-recipients.csv"/> : undefined}>
+        action={targeted.length>0 ? <ExportDropdown header rows={targeted.map(u=>({ User:u.user, Alerts:u.count, LastAlert:u.last??"" }))} filename="most-targeted-recipients.csv"/> : undefined}>
         {targeted.length === 0
           ? <EmptyState icon={<ShieldCheck size={28}/>} message={mdoReady ? "No targeted users identified" : mdoUnavailable}/>
           : (
             <div className="tbl-wrap">
               <table className="data-tbl">
-                <thead><tr><th scope="col">Targeted user</th><th scope="col" className="ta-right">Alerts</th><th scope="col" className="ta-right">Last alert</th></tr></thead>
+                <thead><tr><th scope="col">Targeted user</th><th scope="col">Alerts</th><th scope="col">Last alert</th></tr></thead>
                 <tbody>
                   {targeted.map(u => (
                     <tr key={u.user} className="tbl-row-click" {...rowActivation(()=>showAlertsFor(u.user), `Show alerts for ${u.user}`)}>
                       <td><div className="al-title trunc" title={u.user}>{u.user}</div></td>
-                      <td className="ta-right">{u.count}</td>
-                      <td className="ta-right al-date" title={fmtDate(u.last)}>{relTime(u.last) || "—"}</td>
+                      <td>{u.count}</td>
+                      <td className="al-date" title={fmtDate(u.last)}>{relTime(u.last) || "—"}</td>
                     </tr>
                   ))}
                 </tbody>

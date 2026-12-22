@@ -3,7 +3,7 @@ import { FileText, Mail, Plus, Play, Trash2, Clock, Download } from "lucide-reac
 import { ReportSchedule, DigestPreview } from "../services/types";
 import { reportApi, useAuth, clientFileName, isMspMode } from "../services/api";
 import { fmtDate, fmtShort, relTime } from "../services/utils";
-import { Card, Badge, EmptyState, LoadingSkeleton, InlineError, KpiTile, StateMessage } from "../components/SharedComponents";
+import { ExportDropdown, Card, Badge, EmptyState, LoadingSkeleton, InlineError, KpiTile, StateMessage } from "../components/SharedComponents";
 import { showToast } from "../services/toast";
 import { confirmAction } from "../services/confirm";
 
@@ -120,6 +120,13 @@ export function ReportsPage() {
           <KpiTile label="Attachments" value={stats?.formats || "—"} sub="on active schedules"/>
           <KpiTile label="Last sent" value={stats?.lastSent ? relTime(stats.lastSent) : "—"} sub={stats?.lastSent ? fmtDate(stats.lastSent) : stats ? "nothing sent yet" : ""}/>
         </div>
+      )}
+
+      {canMutate && schedules && (
+        <ExportDropdown header filename="report-schedules.csv" rows={schedules.map(s => ({
+          Report: s.name, Schedule: cadenceLabel(s), Recipients: s.recipients ?? "", Enabled: s.enabled ? "Yes" : "No",
+          LastRun: s.lastRunAt ?? "", LastResult: s.lastRunStatus ?? "",
+        }))}/>
       )}
 
       {/* ── Schedules ────────────────────────────────────────────────────────── */}

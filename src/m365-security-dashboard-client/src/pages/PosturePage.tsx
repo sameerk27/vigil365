@@ -150,41 +150,30 @@ export function PosturePage() {
         </div>
       )}
 
-      <div className="posture-toolbar">
-        <span className="posture-read">
-          {data.organizationName ? `${data.organizationName} · ` : ""}
-          {data.generatedAt ? <RelativeTime iso={data.generatedAt} prefix="read "/> : null}
-        </span>
-        <button type="button" className="btn-export" onClick={reload}><RefreshCw size={13} aria-hidden="true"/> Read again</button>
-        <button type="button" className="btn-export" onClick={downloadReport} disabled={downloading}>
-          <Download size={13} aria-hidden="true"/> {downloading ? "Creating report…" : "Client report (HTML)"}
-        </button>
-      </div>
-
       <div className="kpi-row kpi-row-4">
-        <KpiTile label="Licences owned" value={seat(licences.length)} sub="with enabled seats"/>
-        <KpiTile label="Seats assigned" value={seat(licences.reduce((n, l) => n + l.consumed, 0))} sub="across all licences"/>
+        <KpiTile label="Licences owned" value={seat(licences.length)}/>
+        <KpiTile label="Seats assigned" value={seat(licences.reduce((n, l) => n + l.consumed, 0))}/>
         {/* A count of licences, not of seats: free SKUs can carry huge seat pools that would swamp a total. */}
-        <KpiTile label="Licences with spare seats" value={seat(licences.filter(l => l.enabled > l.consumed).length)} sub="owned but not assigned"/>
+        <KpiTile label="Licences with spare seats" value={seat(licences.filter(l => l.enabled > l.consumed).length)} tone={licences.some(l => l.enabled > l.consumed) ? "warning" : "neutral"}/>
         <KpiTile label="Checks passing" value={s?.pass ?? 0} sub={`of ${s?.total ?? 0} checks`}/>
       </div>
 
       <Card title="Licence utilisation"
-        action={licences.length > 0 ? <ExportDropdown filename="licence-utilisation.csv"
+        action={licences.length > 0 ? <ExportDropdown header filename="licence-utilisation.csv"
           rows={licences.map(l => ({ Licence: l.name, "Part number": l.partNumber, Owned: l.enabled, Assigned: l.consumed, Unassigned: Math.max(0, l.enabled - l.consumed) }))}/> : undefined}>
         {licences.length === 0 ? (
           <EmptyState message={data.error ? "Licences couldn't be read." : "No licences with enabled seats."}/>
         ) : (
           <div className="tbl-wrap">
             <table className="data-tbl" aria-label="Licence utilisation">
-              <thead><tr><th scope="col">Licence</th><th scope="col" className="ta-right">Owned</th><th scope="col" className="ta-right">Assigned</th><th scope="col" className="ta-right">Unassigned</th><th scope="col">Use</th></tr></thead>
+              <thead><tr><th scope="col">Licence</th><th scope="col">Owned</th><th scope="col">Assigned</th><th scope="col">Unassigned</th><th scope="col">Use</th></tr></thead>
               <tbody>
                 {shownLicences.map(l => (
                   <tr key={l.partNumber}>
                     <td><span className="al-title">{l.name}</span></td>
-                    <td className="ta-right">{l.enabled}</td>
-                    <td className="ta-right">{l.consumed}</td>
-                    <td className="ta-right">{Math.max(0, l.enabled - l.consumed)}</td>
+                    <td>{l.enabled}</td>
+                    <td>{l.consumed}</td>
+                    <td>{Math.max(0, l.enabled - l.consumed)}</td>
                     <td><Badge {...seatUse(l)}/></td>
                   </tr>
                 ))}
@@ -202,6 +191,17 @@ export function PosturePage() {
       </Card>
 
       <div className="ov-more-hdr"><span>Licence checks</span></div>
+
+      <div className="posture-toolbar">
+        <span className="posture-read">
+          {data.organizationName ? `${data.organizationName} · ` : ""}
+          {data.generatedAt ? <RelativeTime iso={data.generatedAt} prefix="read "/> : null}
+        </span>
+        <button type="button" className="btn-export" onClick={reload}><RefreshCw size={13} aria-hidden="true"/> Read again</button>
+        <button type="button" className="btn-export" onClick={downloadReport} disabled={downloading}>
+          <Download size={13} aria-hidden="true"/> {downloading ? "Creating report…" : "Client report (HTML)"}
+        </button>
+      </div>
 
       <div className="kpi-row kpi-row-5">
         {tile("Pass", s?.pass, `of ${s?.total ?? 0} checks`)}

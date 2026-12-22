@@ -1,9 +1,11 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { TrendingUp, TrendingDown, Minus, Info, Shield, Users, Smartphone, ShieldAlert, Activity, Download, Printer, FileText, ChevronDown, ChevronUp, BarChart3, AlertTriangle, CheckCircle } from "lucide-react";
-import { Card, LineChart, StateMessage, LoadingSkeleton, InlineError, CircleGauge, Badge } from "../components/SharedComponents";
+import { HeaderSlot, Card, KpiTile, SevMark, LineChart, StateMessage, LoadingSkeleton, InlineError, Badge } from "../components/SharedComponents";
 import { useAuth, apiFetch, apiBase, clientFileName } from "../services/api";
 import { fmtDate } from "../services/utils";
 import { selectTrendWindow } from "../services/trendWindow";
+import { completeSince, fmtHours, overallMttr, resolutionBySeverity, volumeChangePct, weeklyVolume, type WeekBucket } from "../services/alertTrends";
+import type { TriggeredAlert } from "../services/types";
 
 type TrendSnapshot = {
   id: string;
@@ -37,7 +39,32 @@ function fmtMetric(v: number | null | undefined, isPct: boolean): string {
   return isPct ? v.toFixed(1) : String(v);
 }
 
-export function TrendsPage() {
+const RANGES = [7, 30, 90];
+const TREND_PILL = { faster: ["Improving", "good"], steady: ["Steady", "neutral"], slower: ["Slower", "warning"] } as const;
+
+/** Alerts raised per week, each bar in the colour of that week's worst severity. */
+function WeeklyBars({ weeks }: { weeks: WeekBucket[] }) {
+  const max = Math.max(...weeks.map(w => w.count), 1);
+  const day = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return (
+    <>
+      <svg className="week-bars" viewBox="0 0 560 120" preserveAspectRatio="none" role="img"
+        aria-label={`Alerts per week, oldest first: ${weeks.map(w => w.count).join(", ")}`}>
+        {weeks.map((w, i) => {
+          const h = w.count === 0 ? 1 : Math.max(4, w.count / max * 112);
+          return (
+            <rect key={i} className={`week-${w.worst ?? "none"}`} x={10 + i * 46} width="30" y={120 - h} height={h} rx="3">
+              <title>{`Week from ${day(w.start)}: ${w.count} alert${w.count === 1 ? "" : "s"}`}</title>
+            </rect>
+          );
+        })}
+      </svg>
+      <div className="week-axis"><span>{day(weeks[0].start)}</span><span>Busiest week: {max === 1 && weeks.every(w => !w.count) ? 0 : max}</span><span>This week</span></div>
+    </>
+  );
+}
+
+export function TrendsPage({ triggeredAlerts = [] }: { triggeredAlerts?: TriggeredAlert[] }) {
   const [snapshots, setSnapshots] = useState<TrendSnapshot[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -154,7 +181,7 @@ export function TrendsPage() {
   // ─── Loading state ────────────────────────────────────────────────────────────
   if (loading) {
     return (
-      <div className="page" data-inline-style="inline-64ede2cab0">
+      <div className="page">
         <div data-inline-style="inline-fec3619ed0"><LoadingSkeleton type="card" /></div>
         {/* One slot per metric, derived — a hardcoded five made the layout jump
             when the seven real tiles arrived. */}
@@ -169,13 +196,24 @@ export function TrendsPage() {
 
   if (snapshots.length === 0) {
     return (
-      <div className="page" data-inline-style="inline-64ede2cab0">
+      <div className="page">
         <Card title="Trends & History">
           <StateMessage type="empty" title="No history yet" message="Run a collection cycle to capture the first trend snapshot. Historical data is captured automatically on each cycle." icon={<TrendingUp size={32} color="var(--color-muted)"/>} />
         </Card>
       </div>
     );
   }
+
+  // ─── Board figures ────────────────────────────────────────────────────────────
+  const scoreFirst = filteredSnapshots.find(s => s.secureScorePct !== null)?.secureScorePct ?? null;
+  const scoreNow = latest?.secureScorePct ?? null;
+  const scoreMove = scoreFirst === null || scoreNow === null ? null : Math.round((scoreNow - scoreFirst) * 10) / 10;
+  const alertMove = volumeChangePct(triggeredAlerts, timeRange);
+  const resolve = overallMttr(triggeredAlerts, timeRange);
+  const openNow = triggeredAlerts.filter(a => a.status !== "resolved" && a.status !== "auto_resolved").length;
+  const bySeverity = resolutionBySeverity(triggeredAlerts, timeRange);
+  const alertsFrom = completeSince(triggeredAlerts);
+  const signed = (n: number, unit = "") => `${n > 0 ? "+" : ""}${n}${unit}`;
 
   // ─── Helper components ────────────────────────────────────────────────────────
   const KpiCard = ({ metric }: { metric: typeof METRICS[number] }) => {
@@ -242,68 +280,82 @@ export function TrendsPage() {
   };
 
   return (
-    <div className="page trends-page" data-inline-style="inline-64ede2cab0">
+    <div className="page trends-page">
 
       {/* ─── Report Header (visible always, styled for print) ─── */}
       <div className="trends-report-header print-only" data-inline-style="inline-6e22c58a7a">
         <h1 data-inline-style="inline-4ab7779bc6">Vigil365 — Security Trends & History Report</h1>
         <p data-inline-style="inline-f0d87d4de4">
-          Generated {new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })} · Period: {usingFallback ? `${filteredSnapshots.length} most recent snapshots (insufficient history for ${timeRange} days)` : `Last ${timeRange} days`} · {filteredSnapshots.length} data points
+          Generated {new Date().toLocaleDateString("en-GB", { weekday: "long", year: "numeric", month: "long", day: "numeric" })} · Period: {usingFallback ? `${filteredSnapshots.length} most recent snapshots (insufficient history for ${timeRange} days)` : `Last ${timeRange} days`} · {filteredSnapshots.length} data points
         </p>
       </div>
 
-      {/* ─── Page Header ─── */}
-      <div data-inline-style="inline-44c27107bd">
-        <div>
-          <h2 data-inline-style="inline-97c01e73be">
-            <BarChart3 size={22} color="var(--color-primary)" /> Trends & History
-          </h2>
-          <p data-inline-style="inline-fcb52039cc">
-            Security posture tracking across {filteredSnapshots.length} snapshots · Last capture: {latest?.capturedAt ? fmtDate(latest.capturedAt) : "—"}
-          </p>
+      <HeaderSlot>
+        <button onClick={exportCsv} className="btn-export" title="Export all trend data as CSV">
+          <Download size={14} /> Export CSV
+        </button>
+      </HeaderSlot>
+
+      {/* Matches the "Trends" board. Reopened alerts are not counted anywhere, so the fourth tile is what is still open
+          (docs/PIXEL_MATCH_PLAN.md). */}
+      <div className="kpi-row kpi-row-4 no-print">
+        <KpiTile label={`Secure score change ${timeRange}d`} value={scoreMove === null ? "—" : signed(scoreMove, " pts")}
+          tone={scoreMove === null || scoreMove === 0 ? "neutral" : scoreMove > 0 ? "good" : "error"}/>
+        <KpiTile label={`Alerts change ${timeRange}d`} value={alertMove === null ? "—" : signed(alertMove, "%")}
+          tone={alertMove === null || alertMove === 0 ? "neutral" : alertMove < 0 ? "good" : "warning"}
+          sub={alertMove === null ? "no earlier period to compare" : undefined}/>
+        <KpiTile label="Mean time to resolve" value={fmtHours(resolve.hours)} sub={resolve.n === 0 ? `none resolved in ${timeRange} days` : undefined}/>
+        <KpiTile label="Still open" value={openNow} tone={openNow > 0 ? "warning" : "neutral"}/>
+      </div>
+
+      <div className="two-col no-print">
+        <Card title={`Secure score — ${timeRange} days`}
+          action={
+            <div className="ui-segtabs" role="group" aria-label="Period">
+              {RANGES.map(days => (
+                <button key={days} type="button" aria-pressed={timeRange === days} onClick={() => setTimeRange(days)}
+                  className={`ui-segtab${timeRange === days ? " active" : ""}`}>{days}d</button>
+              ))}
+            </div>
+          }>
+          <div className="trend-chart"><LineChart data={toChartData("secureScorePct")} color="var(--accent)" /></div>
+          {usingFallback && <p className="map-note">Not enough history for {timeRange} days: this shows the {filteredSnapshots.length} most recent readings.</p>}
+        </Card>
+        <Card title="Alert volume — weekly"><WeeklyBars weeks={weeklyVolume(triggeredAlerts)}/></Card>
+      </div>
+
+      <Card title="Resolution time by severity" className="no-print" action={<span className="card-note">Lower is better · vs previous {timeRange} days</span>}>
+        <div className="tbl-wrap">
+          <table className="data-tbl" aria-label="Resolution time by severity">
+            <thead><tr><th scope="col">Severity</th><th scope="col">Resolved {timeRange}d</th><th scope="col">Mean now</th><th scope="col">Mean before</th><th scope="col">Trend</th></tr></thead>
+            <tbody>
+              {bySeverity.map(r => (
+                <tr key={r.severity}>
+                  <td><SevMark level={r.severity}/></td>
+                  <td>{r.resolved}</td>
+                  <td>{fmtHours(r.mttrHours)}</td>
+                  <td>{fmtHours(r.prevHours)}</td>
+                  <td>{r.trend ? <Badge label={TREND_PILL[r.trend][0]} tone={TREND_PILL[r.trend][1]}/> : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-        <div className="trends-controls no-print" data-inline-style="inline-553d16a161">
-          <div data-inline-style="inline-b085e04e16">
-            {[7, 30, 90].map(days => (
-              <button key={days} onClick={() => setTimeRange(days)}
-                className={`trends-range-btn${timeRange === days ? " is-active" : ""}`}>
-                {days}D
-              </button>
-            ))}
-          </div>
-          <div data-inline-style="inline-d240bddbe0" />
-          <button onClick={exportCsv} className="trends-action-btn" title="Export all trend data as CSV">
-            <Download size={14} /> CSV
-          </button>
-          <button onClick={() => window.print()} className="trends-action-btn" title="Print or save as PDF">
-            <Printer size={14} /> Print
-          </button>
-        </div>
+      </Card>
+      {alertsFrom > 0 && (
+        <p className="pp-muted pp-note no-print">Vigil365 loads the newest 500 alerts, so alert figures before {fmtDate(new Date(alertsFrom).toISOString())} are incomplete.</p>
+      )}
+
+      <div className="ov-more-hdr no-print"><span>More detail</span></div>
+      <div className="posture-toolbar no-print">
+        <span className="posture-read">{filteredSnapshots.length} readings · last {latest?.capturedAt ? fmtDate(latest.capturedAt) : "—"}</span>
+        <button onClick={() => window.print()} className="btn-export" title="Print or save as PDF"><Printer size={13} /> Print report</button>
       </div>
 
       {/* ─── Executive Summary KPI Row ─── */}
       <div className="trends-kpi-grid">
         {METRICS.map(m => <KpiCard key={m.key} metric={m} />)}
       </div>
-
-      {/* ─── Hero Chart: Secure Score ─── */}
-      <Card title="Secure Score Trend" className="trends-hero-chart">
-        <div data-inline-style="inline-6f5dc4ccd9">
-          <div data-inline-style="inline-b27220fc04">
-            <div data-inline-style="inline-0a5009a32d">
-              <span data-inline-style="inline-485ddc26bf">{fmtMetric(latest?.secureScorePct, true)}</span>
-              {latest?.secureScorePct != null && <span data-inline-style="inline-cb698dfdf8">%</span>}
-            </div>
-            {latest?.secureScorePct != null && <CircleGauge pct={latest.secureScorePct} size={52} />}
-            <div data-inline-style="inline-13d9343556">
-              {METRICS[0].description}
-            </div>
-          </div>
-        </div>
-        <div data-inline-style="inline-b6edae67dd">
-          <LineChart data={toChartData("secureScorePct")} color="var(--accent-light)" />
-        </div>
-      </Card>
 
       {/* ─── Risk Metrics Grid ─── */}
       <h3 data-inline-style="inline-004b7689b0">

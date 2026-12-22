@@ -98,11 +98,13 @@ test('a Viewer sees client overrides read-only, and that routing needs the Analy
     },
   });
   await page.goto('/#/alertcenter');
-  await page.getByRole('tab', { name: 'Policies' }).click();
+  await page.getByRole('tab', { name: 'Rules' }).click();
   const row = page.locator('tr', { hasText: 'Risky sign-ins spike' });
   await expect(row).toContainText('Off for this client');
   await expect(row.getByRole('checkbox')).toHaveCount(0);
-  await expect(row.getByRole('button')).toHaveCount(0); // toggle, Edit and Delete all need Analyst
+  // The toggle, Edit and Delete all need Analyst.
+  await expect(row.getByRole('switch')).toHaveCount(0);
+  await expect(row.getByRole('button')).toHaveCount(0);
 
   await page.getByRole('tab', { name: 'Notifications', exact: true }).click();
   await expect(page.getByText('Analyst role needed')).toBeVisible();
@@ -134,7 +136,8 @@ test('an Analyst can run a collection, as the server allows; a Viewer cannot', a
     api: { 'POST /api/collector/run': () => { ran = true; return { status: 'Completed' }; } },
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Run Collection', exact: true }).click();
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('button', { name: 'Run collection now' }).click();
   await expect.poll(() => ran).toBe(true);
 
   const viewer = await page.context().newPage();
@@ -142,6 +145,20 @@ test('an Analyst can run a collection, as the server allows; a Viewer cannot', a
   const me = viewer.waitForResponse(r => r.url().endsWith('/api/auth/me'));
   await viewer.goto('/');
   await me; // the role is known: an Analyst would have the button by now
+  await viewer.getByRole('button', { name: 'More options' }).click();
   await expect(viewer.getByRole('button', { name: 'Refresh data' })).toBeVisible();
-  await expect(viewer.getByRole('button', { name: 'Run Collection', exact: true })).toHaveCount(0);
+  await expect(viewer.getByRole('button', { name: /Run collection/i })).toHaveCount(0);
+});
+
+// The design's typeface has to come from the app: a PC without Inter installed falls back to
+// Segoe UI and nothing else fails.
+test('Inter is served by the app and used for the page text', async ({ page }) => {
+  const fonts: string[] = [];
+  page.on('response', r => { if (r.url().endsWith('.woff2') && r.ok()) fonts.push(new URL(r.url()).origin); });
+  await signIn(page, { mode: 'Single', role: 'Viewer' });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => [...document.fonts].some(f => /Inter/.test(f.family) && f.status === 'loaded'))).toBe(true);
+  expect(new Set(fonts)).toEqual(new Set([new URL(page.url()).origin]));
+  expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/^"?Inter/);
 });

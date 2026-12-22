@@ -39,11 +39,11 @@ the live page already had elsewhere is moved up, not duplicated.
 | 1 | Overview | `/#/` | Overview | **done** | Board top rebuilt (hero + 4 KPIs, severity bars + service health, recent-alerts table + collection health); extra cards kept under "More detail"; verified |
 | 2 | Clients | `/#/clients` | Clients | **done** | Board top rebuilt (4 KPIs + per-client portfolio table); secure-score/7-day/service-health columns omitted (not in the rollup API); extras kept under "More detail"; verified |
 | 3 | Alert Queue | `/#/incidents` | Alert Queue | **done** | Table-first; added board Status + Assignee columns (live triage state); KPIs/analytics moved under "More detail"; no bulk-select/pager (no API); verified |
-| 4 | Rules & Notifications | `/#/alertcenter` | Rules & Notifications | **done** | Policies tab rebuilt to board 4-up KPI row + rules table; Channel/Scope columns & Notifications-24h/Channels KPIs omitted (not backed on this tab); verified |
-| 5 | Tenant Activity | `/#/activityfeed` | Tenant Activity | **done** | Feed table matched (board column order + richer Result chips); 4-up KPI row omitted (audit-events API returns no aggregates); verified |
+| 4 | Rules & Notifications | `/#/alertcenter` | Rules & Notifications | **done** | Rules tab opens first; KPI row and rules table with on/off switches; Channel/Scope columns and Notifications-24h/Channels KPIs omitted (not stored per rule); verified |
+| 5 | Tenant Activity | `/#/activityfeed` | Tenant Activity | **done** | KPI row from three count-only queries (events, Entra ID, Copilot & Power Platform); "Risky actions" and "Sign-ins" omitted (not in the audit feed); verified |
 | 6 | Alert triage modal | (modal) | Alert triage drawer | **matched to data** | `AlertDetailModal` already surfaces every backed field; drawer's remediation actions / sign-in timeline / run provenance need write-back + data the model lacks — see log; flagged to user |
 | 7 | Identity | `/#/identity` | Identity | **done** | KPI row → Users/Guests/Privileged/Stale; MFA + Privileged promoted to lead two-col; rest under "More detail"; per-role PIM status & guest-risky/capable/passwordless omitted (not collected); verified |
-| 8 | Sign-in Locations | `/#/signinmap` | Sign-in Locations | **done** | Two-col location cards lead (board has no KPI strip); KPIs moved under "More detail"; geographic map & Normal/Risky/Review assessment omitted (no coordinates / risk signal); verified |
+| 8 | Sign-in Locations | `/#/signinmap` | Sign-in Locations | **done** | World map (country centres) and location table lead; impossible travel and Normal/Risky/Review omitted (no such signal); verified |
 | 9 | Conditional Access | `/#/conditionalaccess` | Conditional Access | **done** | KPI row → Policies/Report-only/Enabled/Coverage-gaps (gaps derived live); policies table already matched; "Legacy auth blocked" KPI omitted (no client-app-type signal); verified |
 | 10 | Devices | `/#/devices` | Devices | **done** | KPI row + By platform lead; "Not encrypted" KPI, per-platform compliance and the "Compliance issues" breakdown omitted (not collected); inline styles removed; verified |
 | 11 | Email | `/#/email` | Email | **done** | KPI row, alerts by category and Most targeted recipients lead; message volumes and SPF/DKIM/DMARC card omitted (not collected); inline styles removed; verified |
@@ -52,13 +52,35 @@ the live page already had elsewhere is moved up, not duplicated.
 | 14 | Compliance | `/#/compliance` | Compliance | **done** | Control areas, Secure Score trend and controls to fix lead; framework coverage, score by category, gain/effort and drift omitted (not backed); verified |
 | 15 | Licence posture | `/#/posture` | Licence posture | **done** | KPI row and utilisation table lead, licence checks directly below; reclaimable and expiring omitted; verified |
 | 16 | Recommendations | `/#/recommendations` | Recommendations | **done** | One sortable table with expandable detail; points, effort and status omitted (not collected); verified |
-| 17 | Trends & History | `/#/trends` | Trends & History | **done** | 26 inline styles hoisted; `--chart-*` palette; zebra history table; verified |
+| 17 | Trends & History | `/#/trends` | Trends & History | **done** | KPI row, score chart, weekly alert volume and resolution by severity lead, all from real alerts; "Reopened" omitted (not recorded) and "Still open" takes its place; 1-year range omitted; verified |
 | 18 | Reports | `/#/reports` | Reports | **done** | KPI row and schedules lead; delivery history omitted (only the last run is stored); verified |
 | 19 | Service Health | `/#/servicehealth` | Service Health | **done** | KPI row, status tiles and issue table match; resolved issues and "Investigating" status omitted (not kept); verified |
 | 20 | Connectivity | `/#/network` | Connectivity | **done** | Board layout only: endpoint checks and latency are not measured, so sign-ins by app take their place; verified |
 | 21 | Licenses | `/#/licenses` | Licenses | **done** | KPI row and inventory table match; monthly change and expiry omitted (not collected); verified |
 | 22 | User Management | `/#/users` | User Management | **done** | KPI row and user table match; API tokens stay in their own table, Disabled status omitted (no such state); verified |
 | 23 | Setup / App Config | `/#/setup` | Setup / App Config | **done** | Checklist beside connection details, then the credentials form and permissions; schedule and secret expiry omitted (not returned); verified |
+
+## Second pass — side by side with every board (2026-12-22)
+
+The first pass marked pages "done" from each page's own screenshot. The user then reported that the
+app did not match the design, and they were right. Putting all 22 pairs side by side showed why:
+
+- **Inter was never shipped.** `styles.css` named the font but nothing served it. The build container
+  has Inter installed, so screenshots looked right while Windows showed Segoe UI. It is now in
+  `public/fonts/` with its licence (SIL OFL).
+- **The frame was never rebuilt.** Sidebar, header, client chip and Export now follow the boards.
+  Controls the boards do not show live in the "More options" menu (`HeaderMenu.tsx`).
+- **Shared parts were off everywhere:** table density, first-column weight, severity shown as a pill
+  instead of a dot and word, tile and bar sizes, and the switch.
+
+To repeat the check, compare each page with its board side by side, never from memory. A font check
+needs a machine without Inter installed.
+
+**Omitted because Vigil365 has no data for it** (never invented): industry median; next run and Graph
+throttling; per-client Secure Score, 7-day trend and service health; MFA "capable" and "passwordless";
+PIM status per role; impossible travel; legacy-auth-blocked; per-platform compliance; notification
+counts and channel per rule; reopened alerts; bulk select in the queue. The map draws land from Natural
+Earth 1:110m (public domain, via `world-atlas`), saved as a static file, so there is no new package.
 
 ## Divergence log
 

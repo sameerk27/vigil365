@@ -179,7 +179,7 @@ export function CopilotPage() {
               <option value="Inactive">Inactive {days}+ days</option>
               <option value="Never used">Never used</option>
             </select>
-            <ExportDropdown rows={users.map(u => ({ User: u.name, Email: u.upn ?? "", LastActivity: u.lastActivity ?? "", Apps: u.apps.join("; "), Status: u.status }))}
+            <ExportDropdown header rows={users.map(u => ({ User: u.name, Email: u.upn ?? "", LastActivity: u.lastActivity ?? "", Apps: u.apps.join("; "), Status: u.status }))}
               filename="copilot-usage.csv" scopeTotal={data.users?.length}/>
           </div>
         }>

@@ -31,6 +31,8 @@ const alert = (id: string, policyName: string): TriggeredAlert => ({
   triggeredAt: "2026-10-02T08:00:00Z", status: "new",
 });
 
+const openAlerts = () => act(() => screen.getByRole("tab", { name: /^Alerts/ }).click());
+
 beforeEach(() => {
   setEditionMode("Single");
   registerToastHandler(() => {});
@@ -46,12 +48,15 @@ describe("accessibility of rendered components", () => {
   it.each(["Viewer", "Analyst"] as const)("the Alert Center queue, as rendered for the %s role, has no violations", async (role) => {
     const { container } = render(React.createElement(AuthContext.Provider, { value: as(role) },
       React.createElement(AlertCenterPage, { policies: [], onChanged: async () => {}, triggeredAlerts: [alert("a1", "Privileged role assigned"), alert("a2", "MFA coverage drop")] })));
+    expect(await violations(container)).toBe(""); // the Rules tab, shown first
+    openAlerts();
     expect(await violations(container)).toBe("");
   });
 
   it("each queue alert opens from a real button named after it, and headers announce their sort", () => {
     render(React.createElement(AuthContext.Provider, { value: as("Analyst") },
       React.createElement(AlertCenterPage, { policies: [], onChanged: async () => {}, triggeredAlerts: [alert("a1", "Privileged role assigned")] })));
+    openAlerts();
     const open = screen.getByRole("button", { name: "Open triggered alert Privileged role assigned" });
     expect(open.tagName).toBe("BUTTON");
     // The row holds the Acknowledge/Resolve controls, so it is not itself a button.
@@ -64,6 +69,7 @@ describe("accessibility of rendered components", () => {
   it("the alert detail opens as a named dialog with no violations", async () => {
     render(React.createElement(AuthContext.Provider, { value: as("Analyst") },
       React.createElement(AlertCenterPage, { policies: [], onChanged: async () => {}, triggeredAlerts: [alert("a1", "Privileged role assigned")] })));
+    openAlerts();
     act(() => screen.getByRole("button", { name: "Open triggered alert Privileged role assigned" }).click());
     const dialog = await screen.findByRole("dialog", { name: "Privileged role assigned" });
     expect(within(dialog).getAllByRole("button", { name: "Close" }).length).toBeGreaterThan(0);

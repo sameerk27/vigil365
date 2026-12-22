@@ -128,9 +128,9 @@ export function SetupPage({ overview }: { overview?: Overview | null }) {
 
   return (
     <div className="page">
-      <div className="two-col">
+      <div className="setup-top">
         <SetupChecklist refreshKey={refreshKey} always/>
-        <Card title="Connection">
+        <Card title="Connection &amp; app config">
           <dl className="setup-conn">
             {connection.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
           </dl>
@@ -190,7 +190,7 @@ export function SetupPage({ overview }: { overview?: Overview | null }) {
                 <option value="granted">Working</option>
                 <option value="unknown">Not checked</option>
               </select>
-              <ExportDropdown filename="graph-permissions.csv" scopeTotal={perms.length}
+              <ExportDropdown header filename="graph-permissions.csv" scopeTotal={perms.length}
                 rows={shownPerms.map(p => ({ Permission: p.permission, Status: p.status, "Used for": p.features.join("; ") }))}/>
             </div>
           ) : undefined}>

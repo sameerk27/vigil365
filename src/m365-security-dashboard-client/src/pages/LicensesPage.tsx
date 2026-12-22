@@ -52,10 +52,10 @@ export function LicensesPage({ licenses, inactive, passwords }: {
   return (
     <div className="page">
       <div className="kpi-row kpi-row-4">
-        <KpiTile label="Total seats" value={ready ? licenses.totalPurchased.toLocaleString() : "—"} sub="paid licences only"/>
-        <KpiTile label="Assigned" value={ready ? licenses.totalConsumed.toLocaleString() : "—"}
+        <KpiTile label="Total seats" value={ready ? licenses.totalPurchased.toLocaleString("en-GB") : "—"} sub="paid licences only"/>
+        <KpiTile label="Assigned" value={ready ? licenses.totalConsumed.toLocaleString("en-GB") : "—"}
           sub={ready && licenses.totalPurchased ? `${Math.round(licenses.totalConsumed / licenses.totalPurchased * 100)}% of seats` : ""}/>
-        <KpiTile label="Available" value={ready ? available.toLocaleString() : "—"} sub="owned but not assigned"/>
+        <KpiTile label="Available" value={ready ? available.toLocaleString("en-GB") : "—"} sub="owned but not assigned"/>
         <KpiTile label="Inactive users" value={inactiveReady ? inactiveCount : "—"} sub="no sign-in for 90 days, or never"
           tone={!inactiveReady ? "neutral" : inactive.inactive90Count ? "warning" : "good"}/>
       </div>
@@ -68,7 +68,7 @@ export function LicensesPage({ licenses, inactive, passwords }: {
               <Search size={14} aria-hidden="true"/>
               <input className="search-input" aria-label="Search licences" value={skuSearch} onChange={e=>setSkuSearch(e.target.value)} placeholder="Licence name"/>
             </label>
-            <ExportDropdown filename="licenses.csv" rows={filteredSkus.map(s=>({ Licence:s.name, Owned:s.purchased, Assigned:s.consumed, Available:s.available }))}/>
+            <ExportDropdown header filename="licenses.csv" rows={filteredSkus.map(s=>({ Licence:s.name, Owned:s.purchased, Assigned:s.consumed, Available:s.available }))}/>
           </div>
         ) : undefined}>
         {!ready
@@ -90,9 +90,9 @@ export function LicensesPage({ licenses, inactive, passwords }: {
                   {filteredSkus.map(s => (
                     <tr key={s.name}>
                       <td><span className="al-title">{s.name}</span></td>
-                      <td>{s.purchased.toLocaleString()}</td>
-                      <td>{s.consumed.toLocaleString()}</td>
-                      <td>{s.available.toLocaleString()}</td>
+                      <td>{s.purchased.toLocaleString("en-GB")}</td>
+                      <td>{s.consumed.toLocaleString("en-GB")}</td>
+                      <td>{s.available.toLocaleString("en-GB")}</td>
                       <td><Badge {...seatUse({ enabled: s.purchased, consumed: s.consumed })}/></td>
                     </tr>
                   ))}
@@ -100,7 +100,7 @@ export function LicensesPage({ licenses, inactive, passwords }: {
               </table>
             </div>}
         {ready && free.length > 0 && (
-          <p className="lic-free">Free and trial licences, not counted above: {free.map(f => `${f.name} (${f.consumed.toLocaleString()} assigned)`).join(", ")}.</p>
+          <p className="lic-free">Free and trial licences, not counted above: {free.map(f => `${f.name} (${f.consumed.toLocaleString("en-GB")} assigned)`).join(", ")}.</p>
         )}
       </Card>
 

@@ -131,14 +131,6 @@ export function ClientsPage() {
 
   return (
     <div className="page">
-      <div className="page-intro">
-        <Building2 size={16} aria-hidden="true" />
-        <span>
-          Every client tenant Vigil365 watches, worst posture first. Pick a client to scope the rest of the dashboard to it.
-          {isAdmin && " To onboard a client: add it, then sign in as its Global Administrator to consent — Vigil365 connects and tests in one go."}
-        </span>
-      </div>
-
       {sorted === null ? <LoadingSkeleton type="kpi" />
         : rollupError ? <InlineError title="Couldn't load your clients" message={rollupError} onRetry={load} />
         : sorted.length === 0 ? (
@@ -146,23 +138,23 @@ export function ClientsPage() {
       ) : (
         <>
           <div className="kpi-row kpi-row-4">
-            <KpiTile label="Managed tenants" value={sorted.length} sub={`${connectedCount} connected`} />
+            <KpiTile label="Managed tenants" value={sorted.length} sub={connectedCount === sorted.length ? undefined : `${connectedCount} connected`} />
             <KpiTile label="Open critical, all clients" value={totals!.critical} tone={totals!.critical ? "error" : "neutral"}
               sub={totals!.critical ? `across ${critTenants} ${critTenants === 1 ? "tenant" : "tenants"}` : "none open"} />
             <KpiTile label="Open high, all clients" value={totals!.high} tone={totals!.high ? "warning" : "neutral"}
               sub={totals!.high ? `across ${highTenants} ${highTenants === 1 ? "tenant" : "tenants"}` : "none open"} />
-            <KpiTile label="Collection issues" value={totals!.collectionIssues} tone={totals!.collectionIssues ? "warning" : "good"}
-              sub={totals!.collectionIssues ? "need attention" : "all connected"} />
+            <KpiTile label="Collection issues" value={totals!.collectionIssues} tone={totals!.collectionIssues ? "warning" : "neutral"}
+              sub={totals!.collectionIssues ? "need attention" : undefined} />
           </div>
-          <Card title="Client portfolio"
-            badge={<Badge label="Worst posture first" tone="neutral" />}
-            action={<ExportDropdown rows={rollupCsv} filename="clients-rollup" />}>
+          <ExportDropdown header rows={rollupCsv} filename="clients-rollup" />
+          <section className="card" aria-label="Client portfolio">
             <div className="tbl-wrap">
               <table className="data-tbl cl-portfolio">
                 <thead>
                   <tr>
                     <th scope="col">Client</th>
-                    <th scope="col">Open (critical / high / medium / low)</th>
+                    <th scope="col">Critical / High</th>
+                    <th scope="col">Medium / Low</th>
                     <th scope="col">Collection</th>
                     <th scope="col">Last synced</th>
                   </tr>
@@ -179,18 +171,15 @@ export function ClientsPage() {
                         {...rowActivation(() => focus(r.id), selected ? "Currently selected client" : `Scope the dashboard to ${r.name}`)}>
                         <td>
                           <strong>{r.name}</strong>
-                          {!r.configured && <div className="al-date">Not connected</div>}
                           {r.lastError && <div className="al-date client-error" title={r.lastError}>{truncate(r.lastError, 60)}</div>}
                         </td>
                         <td>
-                          <div className="rollup-sev" title={secNote}>
-                            <span className="sev sev-critical" title="Open critical">{r.open.critical}</span>
-                            <span className="sev sev-high" title="Open high">{r.open.high}</span>
-                            <span className="sev sev-medium" title="Open medium">{r.open.medium}</span>
-                            <span className="sev sev-low" title="Open low">{r.open.low}</span>
-                          </div>
+                          <span className="roll-count" title={secNote}><span className={r.open.critical ? "txt-error" : undefined}>{r.open.critical}</span> / <span className={r.open.high ? "txt-high" : undefined}>{r.open.high}</span></span>
                         </td>
-                        <td><Badge label={!r.configured ? "Not connected" : r.lastCollectionStatus ?? "Pending"} tone={r.health} /></td>
+                        <td>
+                          <span className="roll-count">{r.open.medium} / {r.open.low}</span>
+                        </td>
+                        <td>{collectionPill(r)}</td>
                         <td className="al-date">{r.lastCollectionAt ? (relTime(r.lastCollectionAt) || fmtDate(r.lastCollectionAt)) : "Never"}</td>
                       </tr>
                     );
@@ -198,7 +187,8 @@ export function ClientsPage() {
                 </tbody>
               </table>
             </div>
-          </Card>
+          </section>
+          <p className="pp-muted pp-note">Sorted with the clients that need attention first. Select a client to switch the whole console to it.</p>
           <div className="ov-more-hdr"><span>More detail</span></div>
           <ClientAlertQueue />
         </>
@@ -208,6 +198,7 @@ export function ClientsPage() {
         <Card title="Client roster"
           badge={<Badge label={tenants ? `${tenants.filter(t => t.isActive).length} active` : "—"} tone="neutral" />}
           action={<button className="btn-apply" onClick={() => setOnboarding("new")}><Plus size={13} /> Add client</button>}>
+          <p className="rec-intro">To onboard a client, add it, then sign in as its Global Administrator to consent. Vigil365 connects and tests in one go.</p>
           {tenants === null ? <LoadingSkeleton type="table" /> : tenants.length === 0 ? <EmptyState message="No clients yet." /> : (
             <div className="tbl-wrap">
               <table className="data-tbl">
@@ -607,6 +598,20 @@ function MspAppStatusLine() {
       <div className="al-date">Fix: re-run Vigil365 Setup and choose MSP mode, or run <code>register-app.ps1 -MultiTenant</code> and enter the new app in Setup.</div>
     </div>
   );
+}
+
+/** How collection is going for one client. Its open alerts have their own columns, so they don't colour this pill. */
+function collectionPill(r: TenantRollupRow) {
+  if (!r.configured) return <Badge label="Not connected" tone="neutral" />;
+  switch (r.lastCollectionStatus) {
+    case null: case undefined: return <Badge label="Pending" tone="neutral" />;
+    case "Completed": return <Badge label="OK" tone="good" />;
+    case "Failed": return <Badge label="Failing" tone="error" />;
+    case "Started": return <Badge label="Collecting" tone="info" />;
+    case "Unreadable": return <Badge label="Credentials unreadable" tone="error" />;
+    case "WaitingForConsent": return <Badge label="Waiting for consent" tone="warning" />;
+    default: return <Badge label={r.lastCollectionStatus} tone="warning" />;
+  }
 }
 
 function truncate(s: string, n: number) { return s.length <= n ? s : s.slice(0, n - 1) + "…"; }

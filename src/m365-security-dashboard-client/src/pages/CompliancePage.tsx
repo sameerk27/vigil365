@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from "react";
 import { Shield, FileText, Star, Search, ShieldAlert, ShieldCheck, ExternalLink } from "lucide-react";
 import { SecureScore, Overview, DlpAlertsData, PurviewData, McasAlertsData, InsiderRiskData, AttackSimulationData, DlpAlert, McasAlert, InsiderRiskAlert, AttackSim, Tone, IdentityData, DevicesData, ConditionalAccessData, SecurityIncidentsData, PrivilegedRolesData, EmailProtectionData } from "../services/types";
-import { fmtDate, pctTone, filterAlerts, defenderAlertUrl } from "../services/utils";
+import { fmtDate, scoreTone, toneColor, filterAlerts, defenderAlertUrl } from "../services/utils";
 import { DetailModal, DetailField, KpiTile, Card, Badge, EmptyState, ProgressBar, ExportDropdown, StatBox, SectHdr, rowActivation, SeverityFilter, AlertRow, SeverityStatRow, LineChart } from "../components/SharedComponents";
 import { FilterPresets } from "../components/FilterPresets";
 
@@ -250,7 +250,7 @@ export function CompliancePage({ secureScore, overview, dlpAlerts, purview, mcas
                 <span>{a.area}</span>
                 {a.score === null
                   ? <span className="area-none">Not assessed</span>
-                  : <><ProgressBar pct={a.score}/><span className="area-score">{a.score}%</span></>}
+                  : <><ProgressBar pct={a.score} color={toneColor(scoreTone(a.score))}/><span className="area-score">{a.score}%</span></>}
               </div>
             ))}
           </div>
@@ -270,7 +270,7 @@ export function CompliancePage({ secureScore, overview, dlpAlerts, purview, mcas
         action={
           <div className="copilot-filters">
             <button className="btn-export" onClick={() => setShowThresholdModal(true)}>Configure thresholds</button>
-            <ExportDropdown filename="controls-to-fix.csv"
+            <ExportDropdown header filename="controls-to-fix.csv"
               rows={toFix.map(c => ({ ID:c.id, Control:c.name, Area:c.area, Found:c.signal, Fix:c.fix, CIS:c.cis, ISO:c.iso, GDPR:c.gdpr }))}/>
           </div>
         }>
@@ -303,10 +303,10 @@ export function CompliancePage({ secureScore, overview, dlpAlerts, purview, mcas
       <div className="kpi-row kpi-row-4">
         <KpiTile icon={<Shield size={18}/>} label="SECURE SCORE"
           value={secureScore?.configured&&!secureScore.error?`${secureScore.percentage}%`:"—"}
-          sub="Microsoft 365 posture" tone={pctTone(secureScore?.percentage??0)}/>
+          sub="Microsoft 365 posture" tone={scoreTone(secureScore?.percentage??0)}/>
         <KpiTile icon={<Star size={18}/>} label="CONTROLS PASSING" value={assessment.noData ? "—" : `${assessment.score}%`}
           sub={`${assessment.passed} of ${assessment.measured} assessed controls`}
-          tone={assessment.noData ? "neutral" : pctTone(assessment.score)}
+          tone={assessment.noData ? "neutral" : scoreTone(assessment.score)}
           onClick={()=>setSelectedFw(assessment)}/>
         <KpiTile icon={<FileText size={18}/>} label="DATA COVERAGE" value={`${assessment.measured}/${assessment.total}`}
           sub="Controls with telemetry" tone={assessment.measured === assessment.total ? "good" : "info"}

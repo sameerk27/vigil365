@@ -79,7 +79,7 @@ export function ServiceHealthPage({ serviceHealth }: { serviceHealth: ServiceHea
               <option value="Advisory">Advisories</option>
               {issues.some(i => i.kind === "Other") && <option value="Other">Other</option>}
             </select>
-            <ExportDropdown filename="service-health.csv" scopeTotal={issues.length}
+            <ExportDropdown header filename="service-health.csv" scopeTotal={issues.length}
               rows={shown.map(i => ({ Issue:i.title, Service:i.service, Type:i.kind, Started:i.raw.detectedAt, Impact:i.raw.description??"" }))}/>
           </div>
         ) : undefined}>

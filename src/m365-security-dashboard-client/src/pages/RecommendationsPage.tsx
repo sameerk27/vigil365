@@ -112,9 +112,9 @@ export function RecommendationsPage() {
     <div className="page">
       <SectionNotes notes={unread}/>
       <div className="kpi-row kpi-row-4">
-        <KpiTile label="Open" value={count(recommendations.length)} sub="recommendations"/>
-        <KpiTile label="Critical" value={count(criticalCount)} tone={!ready ? "neutral" : criticalCount > 0 ? "error" : "good"} sub={!ready ? "" : criticalCount > 0 ? "fix these first" : "none open"}/>
-        <KpiTile label="High" value={count(highCount)} tone={!ready ? "neutral" : highCount > 0 ? "warning" : "good"} sub={!ready ? "" : highCount > 0 ? "plan these next" : "none open"}/>
+        <KpiTile label="Open" value={count(recommendations.length)}/>
+        <KpiTile label="Critical" value={count(criticalCount)} tone={!ready ? "neutral" : criticalCount > 0 ? "error" : "neutral"}/>
+        <KpiTile label="High" value={count(highCount)} tone={!ready ? "neutral" : highCount > 0 ? "warning" : "neutral"}/>
         <KpiTile label="Affected" value={count(totalAffected)} sub="users, devices and mailboxes"/>
       </div>
 
@@ -126,6 +126,9 @@ export function RecommendationsPage() {
               <Search size={14} aria-hidden="true"/>
               <input className="search-input" aria-label="Search recommendations" value={search} onChange={e => setSearch(e.target.value)} placeholder="Title, category or reason"/>
             </label>
+            <select className="filter-sel" aria-label="Filter by category" value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)}>
+              {categories.map(cat => <option key={cat} value={cat}>{cat === "All" ? "All categories" : cat}</option>)}
+            </select>
             <select className="filter-sel" aria-label="Filter by severity" value={severity} onChange={e => setSeverity(e.target.value)}>
               <option value="">All severities</option>
               <option value="critical">Critical</option>
@@ -133,26 +136,13 @@ export function RecommendationsPage() {
               <option value="medium">Medium</option>
               <option value="low">Low</option>
             </select>
-            <ExportDropdown filename="recommendations.csv" scopeTotal={recommendations.length}
+            <ExportDropdown header filename="recommendations.csv" scopeTotal={recommendations.length}
               rows={filtered.map(r => ({ Severity:r.severity, Category:r.category, Title:r.title, Affected:r.affectedCount, Why:r.whyItMatters, Fix:r.remediationSteps.join(" "), Portal:r.portalDeepLink }))}/>
             <button className="btn-export" onClick={loadData} disabled={loading}>
               <RefreshCw size={13} className={loading ? "spin" : undefined} /> Refresh
             </button>
           </div>
         }>
-        <p className="rec-intro">
-          Vigil365 never changes your tenant: you make each fix yourself in Microsoft's own portals.
-          Select a recommendation to see why it matters and the steps to fix it.
-        </p>
-        <div className="rec-cats" role="group" aria-label="Filter by category">
-          {categories.map(cat => (
-            <button key={cat} type="button" onClick={() => setSelectedCategory(cat)} aria-pressed={selectedCategory === cat}
-              className={selectedCategory === cat ? "btn-apply" : "btn-export"}>
-              {cat} ({cat === "All" ? recommendations.length : recommendations.filter(r => r.category === cat).length})
-            </button>
-          ))}
-        </div>
-
         {loading ? (
           <LoadingSkeleton type="table" />
         ) : error ? (
@@ -183,7 +173,7 @@ export function RecommendationsPage() {
                           </button>
                         </td>
                         <td>{item.category}</td>
-                        <td><Badge label={item.severity} tone={sevTone(item.severity)}/></td>
+                        <td><Badge label={item.severity.charAt(0).toUpperCase() + item.severity.slice(1)} tone={sevTone(item.severity)}/></td>
                         <td>{item.affectedCount > 0 ? item.affectedCount : <span className="pp-muted">—</span>}</td>
                         <td className="al-date">
                           <a className="tbl-link" href={item.portalDeepLink} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.portalBladeName} to fix: ${item.title}`}>
@@ -216,6 +206,10 @@ export function RecommendationsPage() {
           </div>
         )}
       </Card>
+      <p className="pp-muted pp-note">
+        Vigil365 never changes your tenant: you make each fix yourself in Microsoft's own portals.
+        Select a recommendation to see why it matters and the steps to fix it.
+      </p>
     </div>
   );
 }

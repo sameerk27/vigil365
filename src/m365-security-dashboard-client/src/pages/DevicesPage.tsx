@@ -86,47 +86,41 @@ export function DevicesPage({ devices, alerts, mdeVulnerabilities, onAlertClick 
       .sort((x, y) => y.count - x.count);
   }, [devices]);
 
-  const complianceData = [
-    // Left out when the total is unknown: a zero here would read as "none compliant".
-    ...(devKnown ? [{ label:"Compliant", value: Math.max(0,devTotal-(devices?.nonCompliant??0)), color:"var(--status-good-icon)" }] : []),
-    { label:"Non-Compliant", value: devices?.nonCompliant??0, color:"var(--status-error-icon)" },
-    { label:"Not Checked In", value: devices?.notCheckedIn??0, color:"var(--status-warn-icon)" },
-  ];
+  // The board's platform colours; anything else stays neutral.
+  const osTone = (os: string) => /windows/i.test(os) ? "info" : /ios|ipad/i.test(os) ? "good" : /android/i.test(os) ? "warning" : "neutral";
 
   return (
     <div className="page">
       {selectedMde && <DefenderAlertModal alert={selectedMde} onClose={() => setSelectedMde(null)}/>}
       <div className="kpi-row kpi-row-4">
         <KpiTile label="Managed devices" value={devices?.totalDevices ?? "—"}
-          sub={!devices ? "Run collection to load" : devices.totalDevices == null ? "Device total could not be read" : devTotal>0 ? "Enrolled in Intune" : "No devices enrolled"}/>
+          sub={!devices ? "Run collection to load" : devices.totalDevices == null ? "Device total could not be read" : devTotal>0 ? undefined : "No devices enrolled"}/>
         <KpiTile label="Compliant" value={devKnown ? <>{devComplPct}%<ProgressBar pct={devComplPct}/></> : "—"}
-          sub={devKnown ? `${Math.max(0, devTotal-(devices?.nonCompliant??0))} of ${devTotal} devices` : "Compliance rate not known"}
-          tone={devKnown ? pctTone(devComplPct) : "neutral"}/>
+          sub={devKnown ? undefined : "Compliance rate not known"}/>
         <KpiTile label="Non-compliant" value={devices?.nonCompliant??"—"}
-          sub="Failing an Intune policy" tone={!devices?"neutral":devices.nonCompliant===0?"good":devices.nonCompliant<=3?"warning":"error"}
+          tone={!devices?"neutral":devices.nonCompliant===0?"good":devices.nonCompliant<=3?"warning":"error"}
           onClick={() => { setNcSearch(""); setNcSev(""); scrollTo(ncRef); }}/>
         <KpiTile label="Not checked in" value={devices?.notCheckedIn??"—"}
-          sub="No sync for over 7 days" tone={!devices?"neutral":devices.notCheckedIn===0?"good":"warning"}
+          sub="no sync for 7 days" tone={!devices?"neutral":devices.notCheckedIn===0?"good":"warning"}
           onClick={() => { setStaleSearch(""); scrollTo(staleRef); }}/>
       </div>
 
       {/* A partial Graph read leaves both cards below short, so the note sits above them. */}
       <SectionNotes notes={devices?.notes}/>
       <div className="two-col">
-        <Card title="By platform"
-          action={platforms.length>0 ? <ExportDropdown rows={platforms.map(p=>({ Platform:p.os, Devices:p.count, SharePercent:p.share }))} filename="devices-by-platform.csv"/> : undefined}>
+        <Card title="By platform">
           {platforms.length === 0 ? (
             <EmptyState icon={<Laptop size={28}/>} message="No platform data available."/>
           ) : (
             <div className="tbl-wrap">
               <table className="data-tbl data-tbl-compact">
-                <thead><tr><th scope="col">Platform</th><th scope="col" className="ta-right">Devices</th><th scope="col" className="ta-right">Share</th></tr></thead>
+                <thead><tr><th scope="col">Platform</th><th scope="col">Devices</th><th scope="col">Share</th></tr></thead>
                 <tbody>
                   {platforms.map(p => (
                     <tr key={p.os}>
-                      <td>{p.os}</td>
-                      <td className="ta-right">{p.count}</td>
-                      <td className="ta-right">{p.share}%</td>
+                      <td><span className="loc-name"><span className={`loc-dot loc-${osTone(p.os)}`}/>{p.os}</span></td>
+                      <td>{p.count}</td>
+                      <td>{p.share}%</td>
                     </tr>
                   ))}
                 </tbody>
@@ -135,32 +129,33 @@ export function DevicesPage({ devices, alerts, mdeVulnerabilities, onAlertClick 
           )}
         </Card>
 
-        <Card title="Compliance overview" badge={<Badge label={devKnown ? `${devComplPct}%` : "—"} tone={devKnown ? pctTone(devComplPct) : "neutral"}/>}>
-          <MiniBarChart items={complianceData}/>
-          <div className="info-rows" data-inline-style="inline-f2fecb34dc">
-            <InfoRow label="Open Intune alerts" value={deviceAlerts.length}/>
-            <InfoRow label="Sync window" value="7 days"/>
-            <InfoRow label="Policy engine" value="Microsoft Intune"/>
-          </div>
+        <Card title="Compliance issues">
+          <dl className="kv-list">
+            <div><dt>Non-compliant</dt><dd className={devices?.nonCompliant ? "txt-error" : undefined}>{devices?.nonCompliant ?? "—"}</dd></div>
+            <div><dt>Not checked in for 7 days</dt><dd className={devices?.notCheckedIn ? "txt-warn" : undefined}>{devices?.notCheckedIn ?? "—"}</dd></div>
+            <div><dt>Compliant</dt><dd>{devKnown ? Math.max(0, devTotal-(devices?.nonCompliant??0)).toLocaleString("en-GB") : "—"}</dd></div>
+            <div><dt>Open Intune alerts</dt><dd>{deviceAlerts.length}</dd></div>
+          </dl>
         </Card>
       </div>
 
       <div className="ov-more-hdr"><span>More detail</span></div>
 
       {/* OS versions */}
-      <Card title="OS versions" badge={<Badge label={devices?.osBuckets ? `${devices.osBuckets.length} versions` : "0"} tone="neutral"/>}>
+      <Card title="OS versions" badge={<Badge label={devices?.osBuckets ? `${devices.osBuckets.length} versions` : "0"} tone="neutral"/>}
+        action={devices?.osBuckets?.length ? <ExportDropdown rows={devices.osBuckets.map(b=>({ Platform:b.os, Version:b.version, Devices:b.count }))} filename="devices-by-os-version.csv"/> : undefined}>
         {!devices?.osBuckets || devices.osBuckets.length === 0 ? (
           <EmptyState icon={<Laptop size={28}/>} message="No OS distribution data available."/>
         ) : (
-            <div className="mini-list">
+            <div className="tbl-wrap">
               <table className="data-tbl">
-                <thead><tr><th scope="col">OS</th><th scope="col">Version</th><th scope="col" className="ta-right">Count</th></tr></thead>
+                <thead><tr><th scope="col">OS</th><th scope="col">Version</th><th scope="col">Count</th></tr></thead>
                 <tbody>
                   {devices.osBuckets.slice(0, 10).map((b, i) => (
                     <tr key={i}>
                       <td>{b.os}</td>
                       <td>{b.version}</td>
-                      <td className="ta-right">{b.count}</td>
+                      <td>{b.count}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -182,7 +177,7 @@ export function DevicesPage({ devices, alerts, mdeVulnerabilities, onAlertClick 
                 placeholder="Search device or user…" className="search-input"/>
             </label>
             <SeverityFilter value={ncSev} onChange={setNcSev}/>
-            <ExportDropdown rows={nonCompliant.map(a=>({ Device:a.deviceName??a.title, User:a.userPrincipalName??"", Severity:a.severity, Detected:a.detectedAt }))} filename="non-compliant-devices.csv"/>
+            <ExportDropdown header rows={nonCompliant.map(a=>({ Device:a.deviceName??a.title, User:a.userPrincipalName??"", Severity:a.severity, Detected:a.detectedAt }))} filename="non-compliant-devices.csv"/>
             {(ncSearch||ncSev)&&<button className="btn-apply" data-inline-style="inline-84a31235d6" onClick={()=>{setNcSearch("");setNcSev("");}}>Clear</button>}
           </div>
         }>

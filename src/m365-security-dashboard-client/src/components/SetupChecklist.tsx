@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Circle, ChevronRight, X } from "lucide-react";
+import { Check, ChevronRight, X } from "lucide-react";
 import { apiBase, apiFetch, crossNavigate } from "../services/api";
-import { Card, InlineError } from "./SharedComponents";
+import { Badge, Card, InlineError } from "./SharedComponents";
 
 type SetupStep = { key: string; label: string; done: boolean; hint: string; page: string };
 type SetupStatus = { complete: boolean; completedCount: number; totalCount: number; steps: SetupStep[] };
@@ -61,22 +61,19 @@ export function SetupChecklist({ refreshKey, always = false }: { refreshKey: num
 
   return (
     <Card title={always ? "Setup checklist" : "Finish setting up Vigil365"}
-      badge={<span className="setup-progress-chip">{doneCount} of {steps.length} done</span>}
+      badge={<Badge label={`${doneCount} of ${steps.length} complete`} tone={doneCount === steps.length ? "good" : "warning"}/>}
       action={always ? undefined :
         <button type="button" className="setup-dismiss" onClick={dismiss}
           title="Hide this checklist (it returns if a step regresses)" aria-label="Hide setup checklist">
           <X size={14}/>
         </button>
       }>
-      <div className="setup-progress-track" aria-hidden="true">
-        <div className="setup-progress-fill" style={{ width: `${(doneCount / steps.length) * 100}%` }}/>
-      </div>
       <ol className="setup-steps">
         {steps.map(step => (
           <li key={step.key} className={`setup-step ${step.done ? "done" : ""}`}>
-            {step.done
-              ? <CheckCircle2 size={17} className="setup-step-icon done" aria-label="Done"/>
-              : <Circle size={17} className="setup-step-icon" aria-label="Not done"/>}
+            <span className={`setup-tick${step.done ? " done" : ""}`} role="img" aria-label={step.done ? "Done" : "Not done"}>
+              {step.done && <Check size={13} strokeWidth={3} aria-hidden="true"/>}
+            </span>
             <div className="setup-step-body">
               <span className="setup-step-label">{step.label}</span>
               {!step.done && <span className="setup-step-hint">{step.hint}</span>}

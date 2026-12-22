@@ -22,7 +22,7 @@ describe("SetupPage", () => {
   it("does not tick permissions before anything has been collected", async () => {
     mockApi({ "GET /api/setup/status": { body: setupStatus(false) }, "GET /api/setup/graph": { body: graph }, "GET /api/setup/permissions": { body: permissions("unknown") } });
     render(<SetupPage/>);
-    expect(await screen.findByText("1 of 3 done")).toBeInTheDocument();
+    expect(await screen.findByText("1 of 3 complete")).toBeInTheDocument();
     expect(screen.getByText("Checked when the first collection finishes.")).toBeInTheDocument();
     expect(await screen.findByText("Not checked yet")).toBeInTheDocument();
   });

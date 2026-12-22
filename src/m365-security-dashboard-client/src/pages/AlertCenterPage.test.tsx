@@ -57,7 +57,8 @@ function renderPage(role: AppRole, props: Partial<React.ComponentProps<typeof Al
   return { onChanged };
 }
 
-const openTab = (name: string) => userEvent.click(screen.getByRole("tab", { name }));
+// A tab with a count is named "Alerts 2", so match the start.
+const openTab = (name: string) => userEvent.click(screen.getByRole("tab", { name: new RegExp(`^${name}`) }));
 
 describe("Notification settings (ui-3, cli-2)", () => {
   it("a failed load shows an error with Retry, never an all-off form that Save would write back", async () => {
@@ -178,7 +179,7 @@ describe("Per-client threshold override (ui-11, cli-12)", () => {
       "PUT /api/alert-policies/p1/tenant-override": ({ body }) => { puts.push(body); return { body: { ok: true } }; },
     });
     renderPage("Admin", { policies: [policy()] });
-    await openTab("Policies");
+    await openTab("Rules");
 
     const input = await screen.findByLabelText("Risky sign-ins spike threshold for this client");
     await userEvent.type(input, "25");
@@ -198,7 +199,7 @@ describe("Per-client threshold override (ui-11, cli-12)", () => {
       "PUT /api/alert-policies/p1/tenant-override": { status: 500, body: {} },
     });
     renderPage("Admin", { policies: [policy()] });
-    await openTab("Policies");
+    await openTab("Rules");
 
     const input = await screen.findByLabelText("Risky sign-ins spike threshold for this client");
     await waitFor(() => expect(input).toHaveValue(7));
@@ -210,14 +211,15 @@ describe("Per-client threshold override (ui-11, cli-12)", () => {
 });
 
 describe("Policy controls follow the server's roles (ui-10, cli-8)", () => {
-  it("a Viewer gets no New Policy, templates or toggle: the status is a read-only badge", async () => {
+  it("a Viewer gets no New rule, templates or toggle: the status is a read-only badge", async () => {
     mockApi();
     renderPage("Viewer", { policies: [policy()] });
-    await openTab("Policies");
+    await openTab("Rules");
     const row = screen.getByRole("row", { name: /Risky sign-ins spike/ });
     expect(within(row).queryByRole("button")).toBeNull();
-    expect(within(row).getByText("Enabled")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /New Policy/ })).toBeNull();
+    expect(within(row).queryByRole("switch")).toBeNull();
+    expect(within(row).getByText("On")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /New rule/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Import/ })).toBeNull();
 
     await openTab("Templates");
@@ -228,12 +230,13 @@ describe("Policy controls follow the server's roles (ui-10, cli-8)", () => {
     msp();
     mockApi({ "GET /api/alert-policies/tenant-overrides": { body: [] } });
     renderPage("Analyst", { policies: [policy(), policy({ id: "p2", name: "Contoso mailbox rule", tenantId: contoso })] });
-    await openTab("Policies");
+    await openTab("Rules");
 
     const installWide = screen.getByRole("row", { name: /Risky sign-ins spike/ });
     expect(within(installWide).queryByRole("button")).toBeNull();
+    expect(within(installWide).queryByRole("switch")).toBeNull();
     const own = screen.getByRole("row", { name: /Contoso mailbox rule/ });
-    expect(within(own).getByRole("button", { name: "Enabled" })).toBeInTheDocument();
+    expect(within(own).getByRole("switch", { name: "Enabled: Contoso mailbox rule" })).toBeInTheDocument();
     expect(within(own).getByRole("button", { name: "Edit" })).toBeInTheDocument();
   });
 
@@ -245,13 +248,13 @@ describe("Policy controls follow the server's roles (ui-10, cli-8)", () => {
       "POST /api/alert-policies": ({ url }) => { posts.push(url); return { body: policy({ id: "p9", tenantId: contoso }) }; },
     });
     const { onChanged } = renderPage("Analyst");
-    await openTab("Policies");
-    await userEvent.click(screen.getByRole("button", { name: /New Policy/ }));
+    await openTab("Rules");
+    await userEvent.click(screen.getByRole("button", { name: /New rule/ }));
     const clientOnly = screen.getByRole("checkbox", { name: /This client only/ });
     expect(clientOnly).toBeChecked();
     expect(clientOnly).toBeDisabled();
-    await userEvent.type(screen.getByLabelText("Policy Name"), "Contoso guest invites");
-    await userEvent.click(screen.getByRole("button", { name: "Save Policy" }));
+    await userEvent.type(screen.getByLabelText("Rule name"), "Contoso guest invites");
+    await userEvent.click(screen.getByRole("button", { name: "Save rule" }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(posts).toHaveLength(1);
     expect(new URL(posts[0], "http://localhost").searchParams.get("scope")).toBe("tenant");
@@ -260,8 +263,8 @@ describe("Policy controls follow the server's roles (ui-10, cli-8)", () => {
   it("a refused toggle says so, with the server's reason, instead of doing nothing", async () => {
     mockApi({ "PUT /api/alert-policies/p1": { status: 403, body: { error: "Only an Admin can change install-wide policies: they apply to every client. Make a policy for this client instead." } } });
     const { onChanged } = renderPage("Analyst", { policies: [policy()] });
-    await openTab("Policies");
-    await userEvent.click(screen.getByRole("button", { name: "Enabled" }));
+    await openTab("Rules");
+    await userEvent.click(screen.getByRole("switch", { name: /^Enabled/ }));
     await waitFor(() => expect(toasts.map(t => t.message).join()).toMatch(/Only an Admin can change install-wide policies/));
     expect(onChanged).not.toHaveBeenCalled();
   });
@@ -300,6 +303,7 @@ describe("Alerts queue", () => {
   it("filters hiding every alert are not reported as 'No alerts triggered yet'", async () => {
     mockApi();
     renderPage("Analyst", { triggeredAlerts: [alert({ status: "acknowledged" })] });
+    await openTab("Alerts");
     expect(screen.getByText(/No alerts match these filters — 1 alert is hidden by them/)).toBeInTheDocument();
     expect(screen.queryByText(/No alerts triggered yet/)).toBeNull();
   });
@@ -316,6 +320,7 @@ describe("Acting on an alert resolved meanwhile (409)", () => {
       [`POST /api/triggered-alerts/${a2.id}/acknowledge`]: resolvedBy,
     });
     const { onChanged } = renderPage("Analyst", { triggeredAlerts: [a1, a2] });
+    await openTab("Alerts");
     await userEvent.click(screen.getByLabelText("Select all alerts on this page"));
     const bar = document.querySelector(".bulk-bar") as HTMLElement;
     await userEvent.click(within(bar).getByRole("button", { name: "Acknowledge" }));
@@ -331,6 +336,7 @@ describe("Acting on an alert resolved meanwhile (409)", () => {
   it("single: Resolve on an alert resolved meanwhile says so and refreshes the list", async () => {
     mockApi({ [`POST /api/triggered-alerts/${a1.id}/resolve`]: resolvedBy });
     const { onChanged } = renderPage("Analyst", { triggeredAlerts: [a1] });
+    await openTab("Alerts");
     await userEvent.click(screen.getByRole("button", { name: "Resolve" }));
 
     await waitFor(() => expect(toasts.map(t => t.message)).toContain("This alert has already been resolved by bob@x.test."));
@@ -340,6 +346,7 @@ describe("Acting on an alert resolved meanwhile (409)", () => {
   it("single: a failed Acknowledge is reported, not silently ignored", async () => {
     mockApi({ [`POST /api/triggered-alerts/${a1.id}/acknowledge`]: { status: 500, body: {} } });
     const { onChanged } = renderPage("Analyst", { triggeredAlerts: [a1] });
+    await openTab("Alerts");
     await userEvent.click(screen.getByRole("button", { name: "Acknowledge" }));
 
     await waitFor(() => expect(toasts).toEqual([{ message: "Could not acknowledge the alert", type: "error", action: undefined }]));

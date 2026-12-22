@@ -92,6 +92,7 @@ const single = (api: Record<string, unknown> = {}) => ({ mode: 'Single' as const
 test('Alert Center queue and an open alert', async ({ page }) => {
   await signIn(page, single());
   await page.goto('/#/alertcenter');
+  await page.getByRole('tab', { name: 'Alerts' }).click();
   await expect(page.getByRole('button', { name: 'Open triggered alert Risky sign-ins spike' })).toBeVisible();
   expect(await axeViolations(page, 'main')).toBe('');
   await page.getByRole('button', { name: 'Open triggered alert Risky sign-ins spike' }).click();
@@ -123,7 +124,7 @@ test('Alert Center policies with per-client override column, and routing card', 
     'GET /api/notification-routing': { exists: true, notifyMsp: true, notifyClient: false, recipientEmail: null, teamsWebhookUrl: null, hasWebhookUrl: false, minSeverity: null, lastDigestAt: null },
   }));
   await page.goto('/#/alertcenter');
-  await page.getByRole('tab', { name: 'Policies' }).click();
+  await page.getByRole('tab', { name: 'Rules' }).click();
   await expect(page.getByText('Off for this client')).toBeVisible();
   expect(await axeViolations(page, 'main')).toBe('');
   await page.getByRole('tab', { name: 'Notifications', exact: true }).click();
@@ -216,7 +217,7 @@ test('Setup: checklist, connection, credentials and permissions', async ({ page 
     'GET /api/setup/permissions': { hasRun: true, permissions: [{ permission: 'Policy.Read.All', features: ['Conditional Access'], status: 'missing' }] },
   } });
   await page.goto('/#/setup');
-  await expect(page.getByText('1 of 2 done')).toBeVisible();
+  await expect(page.getByText('1 of 2 complete')).toBeVisible();
   await expect(page.getByRole('table')).toBeVisible();
   expect(await axeViolations(page, 'main')).toBe('');
 });

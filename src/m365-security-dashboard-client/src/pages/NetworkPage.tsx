@@ -75,7 +75,7 @@ export function NetworkPage({ serviceHealth, signInLocations }: { serviceHealth:
 
       <Card title="Sign-ins by app"
         badge={ready && recentCount > 0 ? <Badge label={`from the latest ${recentCount} sign-ins`} tone="neutral"/> : undefined}
-        action={apps.length > 0 ? <ExportDropdown filename="sign-ins-by-app.csv"
+        action={apps.length > 0 ? <ExportDropdown header filename="sign-ins-by-app.csv"
           rows={apps.map(a => ({ App:a.app, "Sign-ins":a.total, Failed:a.failed, "Last sign-in":a.last }))}/> : undefined}>
         <p className="rec-intro">
           This shows whether people can sign in, not network speed: Vigil365 does not test Microsoft's endpoints from your network.

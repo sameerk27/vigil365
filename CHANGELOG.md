@@ -11,6 +11,23 @@ version lives in exactly two places — the API's `<Version>` and the client's
 ## [Unreleased]
 
 ### Changed
+- **The app now looks like the design on every PC.** The design uses the Inter typeface, but the app
+  never included it, so Windows showed Segoe UI and every page looked different from its board. Inter
+  is now part of the app, and no font is downloaded from the internet.
+- **New sidebar and header.** Both now match the design, with one Export button in the header. Run
+  collection, refresh, pause, row spacing, UTC time and page help moved into the "More options" (⋯) menu.
+- **Closer match on every page.** Tables, headline tiles, severity marks, bars and switches share the
+  design's sizes and colours. Percentages now use the design's limits: green from 70%, amber from 55%,
+  red below that.
+- **Sign-in Locations has a world map** beside the list of countries. Each dot sits at the centre of a
+  country, not at a city. The map is part of the app and contacts no other service.
+- **Trends shows how alerts are handled:** weekly alert volume, mean time to resolve, and resolve time
+  by severity against the period before. It counts the newest 500 alerts, and says so when that limit
+  cuts the history short.
+- **Rules & Notifications opens on the rules.** "Policies" is now called "Rules", and each rule has an
+  on/off switch. Triggered alerts are on the next tab.
+- **Tenant Activity has headline counts** for the last 24 hours.
+- **Dates are in British order everywhere** (22 Dec, 14:07).
 - **Vigil365 now runs on .NET 10.** Microsoft stopped security updates for .NET 8 on
   10 November 2026; .NET 10 is supported until November 2028. The server's packages move
   with it (EF Core and Npgsql 10, Microsoft.Identity.Web 4.18, Azure.Identity 1.21), and the
@@ -35,7 +52,7 @@ version lives in exactly two places — the API's `<Version>` and the client's
   included — the queue acts on one alert at a time and lists open work.)
 - **User Management and Setup follow the design.** User Management leads with user, role and token
   counts over a sortable list that shows who hasn't signed in yet; the activity log can be searched.
-  Setup leads with the checklist beside the connection details. All pages now follow the design.
+  Setup leads with the checklist beside the connection details.
 - **The M365 Health and Licenses pages follow the design.** Service Health leads with a tile per
   service and one table of open issues. Connectivity leads with sign-ins by app, failures first.
   Licenses leads with seat totals and a sortable inventory. (Endpoint latency, licence expiry and

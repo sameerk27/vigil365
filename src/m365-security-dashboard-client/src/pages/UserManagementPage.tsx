@@ -182,7 +182,7 @@ export function UserManagementPage() {
     } finally { setBusy(null); }
   };
 
-  const roleTone = (r: string): Tone => r === "Admin" ? "info" : r === "Analyst" ? "good" : "neutral";
+  const roleTone = (r: string): Tone => r === "Admin" ? "error" : r === "Analyst" ? "info" : "neutral";
 
   const [verify, setVerify] = useState<VerifyResult | null>(null);
   const [verifying, setVerifying] = useState(false);
@@ -237,14 +237,14 @@ export function UserManagementPage() {
   return (
     <div className="page">
       <div className="kpi-row kpi-row-4">
-        <KpiTile label="App users" value={known ? known.length : "—"} sub={!known?.length ? "" : known.some(neverSeen) ? `${known.filter(neverSeen).length} not signed in yet` : "all have signed in"}/>
-        <KpiTile label="Admins" value={known ? count("Admin") : "—"} sub="full access"/>
-        <KpiTile label="Analysts" value={known ? count("Analyst") : "—"} sub="work on alerts"/>
-        <KpiTile label="API tokens" value={tokenCount ?? "—"} sub="active"/>
+        <KpiTile label="App users" value={known ? known.length : "—"} sub={!known?.length ? "" : known.some(neverSeen) ? `${known.filter(neverSeen).length} not signed in yet` : undefined}/>
+        <KpiTile label="Admins" value={known ? count("Admin") : "—"} tone={known ? "error" : "neutral"}/>
+        <KpiTile label="Analysts" value={known ? count("Analyst") : "—"}/>
+        <KpiTile label="API tokens" value={tokenCount ?? "—"}/>
       </div>
 
-      <Card title={`Users${users ? ` (${shownUsers.length === users.length ? users.length : `${shownUsers.length} of ${users.length}`})` : ""}`}
-        badge={<Badge label="Admin only" tone="info"/>}
+      <Card title="Vigil365 users &amp; roles"
+        badge={users && shownUsers.length !== users.length ? <Badge label={`${shownUsers.length} of ${users.length} users`} tone="neutral"/> : undefined}
         action={
           <div className="copilot-filters">
             <label className="search-box">
@@ -257,7 +257,7 @@ export function UserManagementPage() {
               <option value="Analyst">Analyst</option>
               <option value="Viewer">Viewer</option>
             </select>
-            <ExportDropdown filename="users.csv" scopeTotal={users?.length}
+            <ExportDropdown header filename="users.csv" scopeTotal={users?.length}
               rows={shownUsers.map(u => ({ Name:u.displayName ?? "", Email:u.email, Role:u.role, LastSeen:neverSeen(u) ? "" : u.lastSeenAt, Status:neverSeen(u) ? "Invited" : "Active" }))}/>
             <button className="btn-apply" onClick={() => setShowAdd(s => !s)}>{showAdd ? "Cancel" : "Add user"}</button>
           </div>
@@ -345,11 +345,11 @@ export function UserManagementPage() {
               </table>
             </div>
           )}
-        <p className="lic-free">
-          Admins have full access, Analysts work on alerts, and Viewers can only read. Anyone in your organisation who signs in starts as a Viewer.
-          Roles belong to Vigil365 and change nothing in Entra ID.
-        </p>
       </Card>
+      <p className="pp-muted pp-note">
+        Admins have full access, Analysts work on alerts, and Viewers can only read. Anyone in your organisation who signs in starts as a Viewer.
+        Roles belong to Vigil365 and change nothing in Entra ID.
+      </p>
 
       <div className="ov-more-hdr"><span>More detail</span></div>
 

@@ -4,8 +4,8 @@ import { PublicClientApplication, type AccountInfo, type Configuration } from "@
 import {
   Home, Users, Monitor, Mail, AlertTriangle, Bell, CheckSquare, Activity, Wifi,
   Package, ShieldCheck, BookOpen, MapPin, UserCheck, Settings, ChevronRight, ChevronLeft,
-  Clock, RefreshCw, Rows2, Rows3, LogIn, LogOut, ShieldAlert, UserX, TrendingUp, Lightbulb, Lock,
-  Search as SearchIcon, Pause, Play, Globe, Building2, Sparkles, Workflow
+  Clock, RefreshCw, LogIn, LogOut, ShieldAlert, UserX, TrendingUp, Lightbulb, Lock,
+  Search as SearchIcon, Building2, Sparkles, Workflow
 } from "lucide-react";
 import "./styles.css";
 
@@ -19,15 +19,14 @@ import {
   RiskDetectionsData, IdentityHealthData, AttackSimulationData, AlertPolicy, TriggeredAlert,
   PurviewData
 } from "./services/types";
-import { apiBase, apiFetch, publicFetch, AuthContext, initMsal, acApi, AUTO_REFRESH_SEC, useAuth, registerNavHandler, registerRefreshHandler, setEditionMode, isMspMode, getActiveClientName } from "./services/api";
+import { apiBase, apiFetch, publicFetch, AuthContext, initMsal, acApi, AUTO_REFRESH_SEC, useAuth, registerNavHandler, registerRefreshHandler, setEditionMode, isMspMode } from "./services/api";
 import { panelName } from "./services/panelNames";
 import { showToast } from "./services/toast";
 import { ToastContainer } from "./components/ToastContainer";
 import { ConfirmDialog } from "./components/ConfirmDialog";
-import { PageHelp } from "./components/PageHelp";
+import { HeaderMenu } from "./components/HeaderMenu";
 import { GlobalSearch } from "./components/GlobalSearch";
-import { Badge, AlertDetailModal, DashboardSkeleton, EmptyState } from "./components/SharedComponents";
-import { fmtDate, fmtCountdown, tzLabel, fmtUtc, isUtcMode, setUtcMode } from "./services/utils";
+import { Badge, AlertDetailModal, DashboardSkeleton, EmptyState, RelativeTime } from "./components/SharedComponents";
 import { useSessionTimeout, clearSessionStart, IDLE_TIMEOUT_MIN, type ExpiryReason } from "./services/session";
 
 // Import pages
@@ -101,42 +100,44 @@ function isInteractionInProgress(e: unknown): boolean {
 // pages are grouped into sections; multi-page sections render a tab bar.
 type SectionDef = {
   id: string; label: string; icon: React.ReactNode;
-  pages: { id: NavPage; label: string; adminOnly?: boolean; mspOnly?: boolean }[];
+  /** `sub` is the line under the page title. It only names what the page really shows. */
+  pages: { id: NavPage; label: string; sub: string; adminOnly?: boolean; mspOnly?: boolean }[];
 };
 const SECTIONS: SectionDef[] = [
-  { id:"overview", label:"Overview",       icon:<Home size={17}/>,          pages:[{ id:"overview", label:"Overview" }] },
-  { id:"clients",  label:"Clients",        icon:<Building2 size={17}/>,     pages:[{ id:"clients", label:"Clients", mspOnly:true }] },
+  { id:"overview", label:"Overview",       icon:<Home size={17}/>,          pages:[{ id:"overview", label:"Overview", sub:"Security posture across the tenant" }] },
+  { id:"clients",  label:"Clients",        icon:<Building2 size={17}/>,     pages:[{ id:"clients", label:"Clients", sub:"Managed tenant portfolio", mspOnly:true }] },
   { id:"alerts",   label:"Alerts",         icon:<AlertTriangle size={17}/>, pages:[
-      { id:"incidents",    label:"Alert Queue" },
-      { id:"alertcenter",  label:"Rules & Notifications" },
-      { id:"activityfeed", label:"Tenant Activity" }] },
-  { id:"copilot",  label:"Copilot",        icon:<Sparkles size={17}/>,      pages:[{ id:"copilot", label:"Copilot usage" }] },
-  { id:"powerplatform", label:"Power Platform", icon:<Workflow size={17}/>, pages:[{ id:"powerplatform", label:"Power Platform" }] },
+      { id:"incidents",    label:"Alert Queue", sub:"Alerts · triage & assignment" },
+      { id:"alertcenter",  label:"Rules & Notifications", sub:"Alerts · policies, thresholds & delivery" },
+      { id:"activityfeed", label:"Tenant Activity", sub:"Alerts · unified audit & sign-in feed" }] },
+  { id:"copilot",  label:"Copilot",        icon:<Sparkles size={17}/>,      pages:[{ id:"copilot", label:"Copilot usage", sub:"Microsoft 365 Copilot adoption & seat use" }] },
+  { id:"powerplatform", label:"Power Platform", icon:<Workflow size={17}/>, pages:[{ id:"powerplatform", label:"Power Platform", sub:"Alerts on environments, apps, flows & data-loss prevention" }] },
   { id:"identity", label:"Identity",       icon:<Users size={17}/>,         pages:[
-      { id:"identity",          label:"Overview" },
-      { id:"signinmap",         label:"Sign-in Locations" },
-      { id:"conditionalaccess", label:"Conditional Access" }] },
-  { id:"devices",  label:"Devices",        icon:<Monitor size={17}/>,       pages:[{ id:"devices", label:"Devices" }] },
-  { id:"email",    label:"Email",          icon:<Mail size={17}/>,          pages:[{ id:"email", label:"Email" }] },
+      { id:"identity",          label:"Overview", sub:"Users, guests, MFA & privileged access" },
+      { id:"signinmap",         label:"Sign-in Locations", sub:"Identity · geography & failed sign-ins" },
+      { id:"conditionalaccess", label:"Conditional Access", sub:"Identity · policy coverage & gaps" }] },
+  { id:"devices",  label:"Devices",        icon:<Monitor size={17}/>,       pages:[{ id:"devices", label:"Devices", sub:"Intune managed devices & compliance" }] },
+  { id:"email",    label:"Email",          icon:<Mail size={17}/>,          pages:[{ id:"email", label:"Email", sub:"Exchange Online protection & email threats" }] },
   { id:"posture",  label:"Posture",        icon:<CheckSquare size={17}/>,   pages:[
-      { id:"compliance",      label:"Compliance" },
-      { id:"posture",         label:"Licence posture" },
-      { id:"recommendations", label:"Recommendations" },
-      { id:"trends",          label:"Trends & History" },
-      { id:"reports",         label:"Reports" }] },
+      { id:"compliance",      label:"Compliance", sub:"Posture · secure score, control areas & fixes" },
+      { id:"posture",         label:"Licence posture", sub:"Posture · utilisation & optimisation" },
+      { id:"recommendations", label:"Recommendations", sub:"Posture · prioritised remediation backlog" },
+      { id:"trends",          label:"Trends & History", sub:"Posture · score & alert volume over time" },
+      { id:"reports",         label:"Reports", sub:"Posture · scheduled & on-demand exports" }] },
   { id:"health",   label:"M365 Health",    icon:<Activity size={17}/>,      pages:[
-      { id:"servicehealth", label:"Service Health" },
-      { id:"network",       label:"Connectivity" }] },
-  { id:"licenses", label:"Licenses",       icon:<Package size={17}/>,       pages:[{ id:"licenses", label:"Licenses" }] },
+      { id:"servicehealth", label:"Service Health", sub:"M365 Health · workload status & incidents" },
+      { id:"network",       label:"Connectivity", sub:"M365 Health · sign-in success by app" }] },
+  { id:"licenses", label:"Licenses",       icon:<Package size={17}/>,       pages:[{ id:"licenses", label:"Licenses", sub:"Subscription inventory & seat assignment" }] },
   { id:"admin",    label:"Administration", icon:<Settings size={17}/>,      pages:[
-      { id:"users",    label:"User Management", adminOnly:true },
-      { id:"setup",    label:"Setup / App Config", adminOnly:true }] },
+      { id:"users",    label:"User Management", sub:"Administration · app roles & API tokens", adminOnly:true },
+      { id:"setup",    label:"Setup / App Config", sub:"Administration · connection, permissions & onboarding", adminOnly:true }] },
 ];
 const sectionOf = (p: NavPage): SectionDef => SECTIONS.find(s => s.pages.some(pg => pg.id === p)) ?? SECTIONS[0];
-const pageLabel = (p: NavPage): string => {
-  const s = sectionOf(p);
-  const tab = s.pages.find(pg => pg.id === p);
-  return s.pages.length > 1 && tab ? `${s.label} · ${tab.label}` : s.label;
+const pageOf = (p: NavPage) => sectionOf(p).pages.find(pg => pg.id === p) ?? SECTIONS[0].pages[0];
+/** The page title. A section's own first page ("Overview" of Identity) is titled with the section. */
+const pageTitle = (p: NavPage): string => {
+  const s = sectionOf(p), tab = pageOf(p);
+  return s.pages.length === 1 || tab.label === "Overview" ? s.label : tab.label;
 };
 const VALID_PAGES = new Set<string>(SECTIONS.flatMap(s => s.pages.map(p => p.id)));
 
@@ -178,9 +179,10 @@ const SECTION_BADGE_TONE: Record<string, string> = {
   licenses: "medium",
 };
 
-function Sidebar({ page, setPage, alertCounts, collapsed, onToggleCollapse }: {
+function Sidebar({ page, setPage, alertCounts, collapsed, onToggleCollapse, account, onSignOut }: {
   page:NavPage; setPage:(p:NavPage)=>void; alertCounts: Record<string,number>;
   collapsed: boolean; onToggleCollapse: () => void;
+  account?: AccountInfo | null; onSignOut?: () => void;
 }) {
   const { isAdmin } = useAuth();
   const activeSection = sectionOf(page).id;
@@ -191,65 +193,97 @@ function Sidebar({ page, setPage, alertCounts, collapsed, onToggleCollapse }: {
   return (
     <aside className={`sidebar ${collapsed ? "" : "expanded"}`}>
       <div className="sb-logo">
-        <div className="sb-mark">
-          {/* Brand mark — navy shield + V checkmark. Identical design to the
-              favicon and the installer icon so the tab, the app and the exe all
-              read as one thing. */}
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M12 3 L19 5.6 V13 C19 17.4 16 21 12 22.2 C8 21 5 17.4 5 13 V5.6 Z" fill="#0d1f3c" stroke="#2563eb" strokeWidth="1" strokeLinejoin="round"/>
-            <path d="M8.6 10 L12 16.6 L15.4 10" fill="none" stroke="#3b82f6" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-        </div>
-        {!collapsed && (
-          <div>
-            <div className="sb-name">Vigil365</div>
-            <div className="sb-sub">M365 Security Operations</div>
-          </div>
-        )}
+        <svg className="sb-shield" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 2 4 5v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V5l-8-3Z"/><path d="M9 12l2 2 4-4"/>
+        </svg>
+        {!collapsed && <span className="sb-name">Vigil<span>365</span></span>}
+        <button className="sb-collapse-btn" onClick={onToggleCollapse}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+          {collapsed ? <ChevronRight size={14}/> : <ChevronLeft size={14}/>}
+        </button>
       </div>
-      <nav className="sb-nav">
+      <nav className="sb-nav" aria-label="Main">
         {SECTIONS.map(s => {
           const visible = s.pages.filter(p => (!p.adminOnly || isAdmin) && (!p.mspOnly || isMspMode()));
           if (visible.length === 0) return null;
           const count = visible.reduce((acc, p) => acc + (alertCounts[p.id] ?? 0), 0);
+          const active = activeSection === s.id;
           const target = () => {
             const remembered = lastTab.current[s.id];
             return remembered && visible.some(v => v.id === remembered) ? remembered : visible[0].id;
           };
           return (
-            <button
-              key={s.id}
-              className={`nav-item ${activeSection===s.id?"nav-active":""}`}
-              onClick={()=>setPage(target())}
-              aria-label={s.label}
-              aria-current={activeSection===s.id ? "page" : undefined}
-              title={collapsed ? s.label : undefined}
-            >
-              {/* Leading dot mark that lights up on the active row, kept
-                  alongside the per-section icon. */}
-              <span className="nav-dot" aria-hidden="true" />
-              {s.icon}
-              {!collapsed && <span className="nav-label">{s.label}</span>}
-              {!collapsed && count>0 && (
-                <span className={`nav-badge tone-${SECTION_BADGE_TONE[s.id] ?? "neutral"}`}>
-                  {count > 99 ? "99+" : count}
-                </span>
-              )}
-              {collapsed && <span className="nav-tooltip">{s.label}{count>0?` (${count})`:"" }</span>}
-            </button>
+            <React.Fragment key={s.id}>
+              <button
+                className={`nav-item ${active?"nav-active":""}`}
+                onClick={()=>setPage(target())}
+                aria-label={s.label}
+                aria-current={active ? (visible.length > 1 ? "true" : "page") : undefined}
+                title={collapsed ? s.label : undefined}
+              >
+                {s.icon}
+                {!collapsed && <span className="nav-label">{s.label}</span>}
+                {!collapsed && s.id === "clients" && <span className="nav-badge tone-msp">MSP</span>}
+                {!collapsed && count>0 && (
+                  <span className={`nav-badge tone-${SECTION_BADGE_TONE[s.id] ?? "neutral"}`}>
+                    {count > 99 ? "99+" : count}
+                  </span>
+                )}
+                {collapsed && <span className="nav-tooltip">{s.label}{count>0?` (${count})`:"" }</span>}
+              </button>
+              {!collapsed && active && visible.length > 1 && visible.map(p => (
+                <button key={p.id} className={`nav-sub ${page===p.id?"active":""}`} onClick={()=>setPage(p.id)}
+                  aria-current={page===p.id ? "page" : undefined}>
+                  <span>{p.label}</span>
+                  {(alertCounts[p.id] ?? 0) > 0 && <span className="nav-sub-count">{alertCounts[p.id]}</span>}
+                </button>
+              ))}
+            </React.Fragment>
           );
         })}
       </nav>
-      {!collapsed && <div className="sb-version">Vigil365 v{APP_VERSION}</div>}
-      <button
-        className="sb-collapse-btn"
-        onClick={onToggleCollapse}
-        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-      >
-        {collapsed ? <ChevronRight size={14}/> : <ChevronLeft size={14}/>}
-      </button>
+      {account && <AccountMenu account={account} onSignOut={onSignOut} collapsed={collapsed}/>}
     </aside>
+  );
+}
+
+/** Who is signed in, their role and the app version, with sign-out behind it. */
+function AccountMenu({ account, onSignOut, collapsed = false }: { account: AccountInfo; onSignOut?: () => void; collapsed?: boolean }) {
+  const auth = useAuth();
+  const [open, setOpen] = useState(false);
+  const name = account.name ?? account.username;
+  const initials = name.split(/[\s.@]+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+  return (
+    <div className="user-menu-wrap"
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}
+      onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
+      <button className="user-chip" onClick={() => setOpen(o => !o)} title={account.username}
+        aria-label={`Account: ${name}`} aria-haspopup="menu" aria-expanded={open}>
+        <span className="user-avatar" aria-hidden="true">{initials}</span>
+        {!collapsed && (
+          <span className="user-chip-text">
+            <span className="user-chip-name">{name}</span>
+            <span className="user-chip-role">{auth.role} · v{APP_VERSION}</span>
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="user-menu" role="menu">
+          <div className="user-menu-hdr">
+            <div className="um-name">{account.name}</div>
+            <div className="um-mail">{account.username}</div>
+            <div className="user-menu-role">
+              <Badge label={auth.role} tone={auth.isAdmin ? "info" : auth.canMutate ? "good" : "neutral"}/>
+            </div>
+          </div>
+          <button role="menuitem" className="user-menu-item" onClick={() => { setOpen(false); onSignOut?.(); }}>
+            <LogOut size={14}/> Sign out
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -286,7 +320,6 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
   }, []);
   // TODO(design): dark mode removed in the light-only restyle — re-add when a dark theme is specced.
   const [compact, setCompact] = useState(() => localStorage.getItem("m365-density") === "compact");
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false); // false = expanded
 
   // Timezone toggle
@@ -593,6 +626,7 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
     [auth.isAdmin]);
 
   const isInitialLoad = loading && overview === null;
+  const lastCollected = overview?.lastRun?.completedAt;
 
   return (
     <div className="app-shell">
@@ -600,97 +634,45 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
           of tabbing through it on every page. */}
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <Sidebar page={page} setPage={setPage} alertCounts={unreadCounts}
-        collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed(c => !c)}/>
+        collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed(c => !c)}
+        account={account} onSignOut={onSignOut}/>
       <div className="main-area">
         <div className="mobile-notice">Vigil365 is optimised for desktop — navigation is limited on small screens.</div>
         <header className="main-hdr">
-          <div>
-            <div className="hdr-title-row">
-              <h1 className="hdr-title">{pageLabel(page)}</h1>
-              {getActiveClientName() && (
-                <span className="hdr-client" title="Every number on this page is for this client">{getActiveClientName()}</span>
-              )}
-              <PageHelp page={page}/>
-            </div>
+          <div className="hdr-text">
+            <h1 className="hdr-title">{entity ? (entity.kind === "user" ? "User" : "Device") : pageTitle(page)}</h1>
             <p className="hdr-sub">
-              <span className="hdr-brand">Vigil365 · M365 Security Operations · </span>Updated{" "}
-              <span title={fmtUtc(lastRefresh.toISOString())}>
-                {isUtcMode() ? lastRefresh.toLocaleTimeString("en-US", { timeZone: "UTC" }) : lastRefresh.toLocaleTimeString("en-US")}
-              </span>
-              {" "}<span className="hdr-tz" title={isUtcMode() ? "All timestamps in this app are shown in UTC" : "All timestamps in this app use your local timezone"}>{tzLabel()}</span>
-              {" · "}
-              <button className="countdown-chip" onClick={() => setRefreshPaused(p => !p)}
-                title={refreshPaused ? "Resume auto-refresh" : "Pause auto-refresh"}
-                aria-pressed={refreshPaused}>
-                {refreshPaused ? <><Play size={10}/>Auto-refresh paused</> : <><Pause size={10}/>Next refresh {fmtCountdown(countdown)}</>}
-              </button>
+              {entity ? "Everything Vigil365 holds on this one record" : pageOf(page).sub}
+              {!entity && page === "overview" && lastCollected && <> · last collected <RelativeTime iso={lastCollected}/></>}
             </p>
           </div>
           <div className="hdr-actions">
             <TenantSwitcher/>
-            <button className="hdr-search" onClick={() => setSearchOpen(true)} aria-label="Search (Ctrl+K)">
-              <SearchIcon size={13}/><span>Search</span><kbd>Ctrl K</kbd>
+            <button className="hdr-search" onClick={() => setSearchOpen(true)} aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)">
+              <SearchIcon size={14}/><span>Search</span>
             </button>
-            {overview?.lastRun&&(
-              <span className="hdr-lastrun"><Badge label={`Last run: ${fmtDate(overview.lastRun.completedAt??overview.lastRun.startedAt)}`} tone="neutral"/></span>
-            )}
-            {/* POST /api/collector/run is RequireAnalyst: Analysts may run it too. */}
-            {auth.canMutate && (
-              <button className={`btn-run${(!overview&&!running&&!loading)?" btn-run-pulse":""}`} onClick={runCollection} disabled={running||loading} title="Run Graph collection now">
+            {/* The current page puts its export here (HeaderExport). */}
+            <div id="hdr-export"/>
+            {/* Shown while there is nothing collected yet, or a run is going: the
+                rest of the time it is one of the options, as collection is automatic. */}
+            {auth.canMutate && (running || (!loading && !overview?.lastRun)) && (
+              <button className={`btn-run${!running?" btn-run-pulse":""}`} onClick={runCollection} disabled={running||loading} title="Run Graph collection now">
                 <RefreshCw size={13} className={running?"spin":""}/>
                 {running?"Collecting…":"Run Collection"}
               </button>
             )}
-            <button className="btn-icon" onClick={() => setRefreshKey(k => k + 1)} title="Refresh data" disabled={loading||running} aria-label="Refresh data">
-              <RefreshCw size={15} className={loading?"spin":""}/>
-            </button>
-            <button className="theme-toggle" onClick={() => setCompact(c => !c)}
-              aria-pressed={compact}
-              aria-label={compact ? "Switch to comfortable row spacing" : "Switch to compact row spacing"}
-              title={compact ? "Comfortable rows" : "Compact rows"}>
-              {compact ? <Rows3 size={15}/> : <Rows2 size={15}/>}
-            </button>
-            <button className="theme-toggle" onClick={() => setUtcMode(!isUtcMode())}
-              aria-label={isUtcMode() ? "Switch to local time" : "Switch to UTC"}
-              title={isUtcMode() ? "UTC time" : "Local time"}>
-              {isUtcMode() ? <Globe size={15}/> : <Clock size={15}/>}
-            </button>
-            {/* TODO(design): dark-mode toggle removed for the light-only restyle. */}
-            {account && (
-              <div className="user-menu-wrap"
-                onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setUserMenuOpen(false); }}
-                onKeyDown={e => { if (e.key === "Escape") setUserMenuOpen(false); }}>
-                <button
-                  className="btn-icon user-menu-btn"
-                  onClick={() => setUserMenuOpen(o => !o)}
-                  title={account.username}
-                  aria-haspopup="menu" aria-expanded={userMenuOpen}
-                >
-                  <span className="user-avatar">{(account.name ?? account.username).charAt(0).toUpperCase()}</span>
-                  <span className="user-menu-name">{account.name ?? account.username}</span>
-                </button>
-                {userMenuOpen && (
-                  <div className="user-menu" role="menu">
-                    <div className="user-menu-hdr">
-                      <div className="um-name">{account.name}</div>
-                      <div className="um-mail">{account.username}</div>
-                      <div className="user-menu-role">
-                        <Badge label={auth.role} tone={auth.isAdmin ? "info" : auth.canMutate ? "good" : "neutral"}/>
-                      </div>
-                    </div>
-                    <button role="menuitem" className="user-menu-item"
-                      onClick={() => { setUserMenuOpen(false); onSignOut?.(); }}>
-                      <LogOut size={14}/> Sign out
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
+            <HeaderMenu page={page} canCollect={auth.canMutate} collecting={running} loading={loading}
+              onCollect={runCollection} onRefresh={() => setRefreshKey(k => k + 1)} lastRefresh={lastRefresh}
+              countdown={countdown} paused={refreshPaused} onTogglePause={() => setRefreshPaused(p => !p)}
+              compact={compact} onToggleCompact={() => setCompact(c => !c)}/>
+            {/* On a phone the sidebar is hidden, and the account with it. */}
+            {account && <div className="hdr-account"><AccountMenu account={account} onSignOut={onSignOut} collapsed/></div>}
           </div>
         </header>
         {auth.isAdmin && <DbSizeBanner/>}
         {visibleTabs.length > 1 && (
-          <div className="ac-tabs section-tabs" role="tablist" aria-label={`${activeSectionDef.label} sections`}>
+          // Only when the sidebar is not listing them: collapsed, or hidden on a phone.
+          <div className={`section-tabs${sidebarCollapsed ? "" : " nav-open"}`} role="tablist" aria-label={`${activeSectionDef.label} sections`}>
             {visibleTabs.map(t => (
               <button key={t.id} role="tab" aria-selected={page === t.id}
                 className={`ac-tab ${page === t.id ? "active" : ""}`}
@@ -723,7 +705,7 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
           <>
             {page==="overview"&&<OverviewPage dataLoading={loading} overview={overview} secureScore={secureScore} identity={identity} devices={devices} serviceHealth={serviceHealth} alerts={allAlerts} defenderAlerts={defenderAlerts} securityIncidents={securityIncidents} onAlertClick={setSelectedAlert} onNavigateAlertCenter={()=>setPage("alertcenter")} alertPolicies={alertPolicies} overviewTriggered={triggeredAlerts} healthRefreshKey={refreshKey}/>}
             {page==="recommendations"&&<RecommendationsPage />}
-            {page==="trends"&&<TrendsPage />}
+            {page==="trends"&&<TrendsPage triggeredAlerts={triggeredAlerts}/>}
             {page==="reports"&&<ReportsPage />}
             {page==="identity"&&<IdentityPage identity={identity} alerts={allAlerts} privilegedRoles={privilegedRoles} pimData={pimData} mdiAlerts={mdiAlerts} riskDetections={riskDetections} identityHealth={identityHealth} onAlertClick={setSelectedAlert}/>}
             {page==="devices"&&<DevicesPage devices={devices} alerts={allAlerts} mdeVulnerabilities={mdeVulnerabilities} onAlertClick={setSelectedAlert}/>}
@@ -915,7 +897,7 @@ function AuthGate() {
                 { icon: <Users size={14}/>, label: "Identity & Access Monitoring" },
                 { icon: <Monitor size={14}/>, label: "Device Compliance & Intune" },
                 { icon: <ShieldAlert size={14}/>, label: "Defender XDR & Threat Detection" },
-                { icon: <Activity size={14}/>, label: "Alert Policies & Notifications" },
+                { icon: <Activity size={14}/>, label: "Alert Rules & Notifications" },
               ].map((f, i) => (
                 <div key={i} className="login-feature">{f.icon}{f.label}</div>
               ))}

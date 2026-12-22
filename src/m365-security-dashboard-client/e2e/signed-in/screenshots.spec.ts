@@ -26,6 +26,22 @@ const ENABLED = process.env.VIGIL_SHOTS === '1';
 const OUT = path.resolve(process.cwd(), 'screenshots');
 
 // A 90-day Secure-Score-led snapshot series so the Trends charts have something to draw.
+// Twelve weeks of raised and resolved alerts, so Trends can work out volumes and resolve times.
+const alertHistory = () => Array.from({ length: 120 }, (_, i) => {
+  const severity = ['critical', 'high', 'medium', 'medium', 'low'][i % 5];
+  const raisedHoursAgo = 3 + i * 16;
+  const took = { critical: 2, high: 6, medium: 14, low: 30 }[severity]! * (raisedHoursAgo > 720 ? 1.4 : 1);
+  const resolved = i % 9 !== 0 && took < raisedHoursAgo;
+  return {
+    id: `history-${i}`, policyId: 'p1', policyName: 'Sample rule', severity, category: 'Identity', condition: 'count >= 1', metricValue: 1, threshold: 1,
+    triggeredAt: hoursAgo(raisedHoursAgo), status: resolved ? 'resolved' : 'new', resolvedAt: resolved ? hoursAgo(raisedHoursAgo - took) : null,
+  };
+});
+
+const collectorRuns = () => Array.from({ length: 6 }, (_, i) => ({
+  id: 60 - i, startedAt: hoursAgo(i * 0.25 + 0.1), completedAt: hoursAgo(i * 0.25 + 0.07), status: 'Completed', alertsUpserted: 2140, sourceFailures: 0,
+}));
+
 const trendsSeries = () => {
   const out = [];
   for (let d = 90; d >= 0; d -= 3) {
@@ -68,6 +84,7 @@ const overviewApi = () => {
     'GET /api/dashboard/overview': { totalActive: 148, highPriority: 31, criticalCount: 7, generatedAt: hoursAgo(0.07),
       byService: [{ service: 'EntraId', count: 52 }, { service: 'DefenderXdr', count: 40 }, { service: 'Intune', count: 33 }, { service: 'ExchangeOnline', count: 23 }],
       trends: [], lastRun: { startedAt: hoursAgo(0.1), completedAt: hoursAgo(0.07), status: 'Succeeded', alertsUpserted: 2140, sourceFailures: 0 } },
+    'GET /api/collector/runs': collectorRuns(),
     'GET /api/dashboard/securescore': { configured: true, currentScore: 612, maxScore: 850, percentage: 72, trend },
     'GET /api/dashboard/identity': { configured: true, mfa: { registered: 460, total: 500, percentage: 92 },
       guests: { total: 8, active: 5 }, riskyUsers: 2, signIns: { total: 0, failed: 0, risky: 0, foreign: 0 }, foreignSignIns: [], recentAdminActivity: [] },
@@ -82,10 +99,10 @@ const overviewApi = () => {
 // Representative cross-tenant rollup so the MSP Clients portfolio renders populated.
 const clientsApi = () => {
   const clients = [
-    { id: '1', name: 'Northwind Traders', configured: true, status: 'Failing',   health: 'error',   crit: 6, high: 9, med: 4, low: 2, uCrit: 2, uHigh: 3, hrs: 3,    err: 'Graph 403 on /security/alerts' },
+    { id: '1', name: 'Northwind Traders', configured: true, status: 'Failed',    health: 'error',   crit: 6, high: 9, med: 4, low: 2, uCrit: 2, uHigh: 3, hrs: 3,    err: 'Graph 403 on /security/alerts' },
     { id: '2', name: 'Contoso Ltd',        configured: true, status: 'Completed', health: 'warning', crit: 4, high: 8, med: 6, low: 3, uCrit: 1, uHigh: 2, hrs: 0.07 },
     { id: '3', name: 'Fabrikam Inc',       configured: true, status: 'Completed', health: 'warning', crit: 3, high: 5, med: 2, low: 1, uCrit: 0, uHigh: 2, hrs: 0.15 },
-    { id: '4', name: 'Tailspin Toys',      configured: true, status: 'Failing',   health: 'error',   crit: 2, high: 4, med: 3, low: 0, uCrit: 1, uHigh: 1, hrs: 24,   err: 'Token expired' },
+    { id: '4', name: 'Tailspin Toys',      configured: true, status: 'Failed',    health: 'error',   crit: 2, high: 4, med: 3, low: 0, uCrit: 1, uHigh: 1, hrs: 24,   err: 'Token expired' },
     { id: '5', name: 'Adventure Works',    configured: true, status: 'Completed', health: 'good',    crit: 0, high: 3, med: 2, low: 4, uCrit: 0, uHigh: 0, hrs: 0.2 },
     { id: '6', name: 'Wingtip Toys',       configured: true, status: 'Completed', health: 'good',    crit: 0, high: 1, med: 1, low: 2, uCrit: 0, uHigh: 0, hrs: 0.1 },
     { id: '7', name: 'Proseware',          configured: false, status: null,        health: 'neutral', crit: 0, high: 0, med: 0, low: 0, uCrit: 0, uHigh: 0, hrs: 0 },
@@ -164,9 +181,9 @@ const alertCenterApi = () => {
   };
 };
 
-// Tenant Activity — a unified audit/sign-in feed. The board also shows a KPI row
-// (events 24h, admin actions, risky actions, sign-ins) the audit-events API does
-// not aggregate, so only the feed table is matched (docs/PIXEL_MATCH_PLAN.md).
+// Tenant Activity — a unified audit/sign-in feed. Two of the board's KPIs
+// (risky actions, sign-ins) have no source, so the row counts what the audit-events
+// API can filter by instead (docs/PIXEL_MATCH_PLAN.md).
 const activityApi = () => {
   const rows = [
     { actor: 'j.okafor',    activity: 'Sign-in (risky)',    category: 'SignIn',         target: 'Entra ID · Lagos NG',             result: 'flagged', h: 0.2 },
@@ -366,8 +383,7 @@ const PAGES: PageDef[] = [
   { id: 'overview', route: '/#/overview', api: overviewApi() },
   { id: 'clients', route: '/#/clients', mode: 'Msp', role: 'Admin', api: clientsApi() },
   { id: 'incidents', route: '/#/incidents', api: incidentsApi() },
-  { id: 'alertcenter', route: '/#/alertcenter', api: alertCenterApi(),
-    afterNav: async page => { await page.getByRole('tab', { name: 'Policies' }).click(); } },
+  { id: 'alertcenter', route: '/#/alertcenter', api: alertCenterApi() },
   { id: 'activityfeed', route: '/#/activityfeed', api: activityApi() },
   { id: 'identity', route: '/#/identity', api: identityApi() },
   { id: 'signinmap', route: '/#/signinmap', api: signinApi() },
@@ -381,7 +397,7 @@ const PAGES: PageDef[] = [
   { id: 'recommendations', route: '/#/recommendations', api: recommendationsApi(),
     afterNav: async page => { await page.getByRole('button', { name: 'Register MFA for every user' }).click(); } },
   { id: 'reports', route: '/#/reports', role: 'Admin', api: reportsApi() },
-  { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries() } },
+  { id: 'trends', route: '/#/trends', api: { 'GET /api/dashboard/trends': trendsSeries(), 'GET /api/triggered-alerts': alertHistory() } },
   { id: 'servicehealth', route: '/#/servicehealth', api: { 'GET /api/dashboard/servicehealth': healthIssues() } },
   { id: 'network', route: '/#/network', api: connectivityApi() },
   { id: 'licenses', route: '/#/licenses', api: licensesApi() },

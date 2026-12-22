@@ -144,7 +144,7 @@ describe("ReportsPage in MSP mode (qa-b2 handoff)", () => {
     URL.revokeObjectURL = () => {};
     try {
       renderAs("Analyst");
-      await userEvent.click(await screen.findByRole("button", { name: /CSV/ }));
+      await userEvent.click(await screen.findByRole("button", { name: "CSV" }));
       expect(names).toEqual(["contoso-ltd-vigil365-digest-2026-10-02.csv"]);
     } finally { HTMLAnchorElement.prototype.click = click; }
   });

@@ -1,7 +1,8 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
+import { createPortal } from "react-dom";
 import { Download, ChevronRight, Copy, ClipboardCheck, ExternalLink, AlertTriangle, X, Lock, UserCheck, MessageSquare, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import { Tone, SecurityAlert, AlertNote, DefenderAlert, SecurityIncident, GraphSecurityAlert } from "../services/types";
-import { fmtService, fmtDate, fmtShort, relTime, fmtUtc, downloadCsv, copyToClipboard, fmtDefenderSource, defenderAlertUrl, sevClass, sevTone, getSevCount } from "../services/utils";
+import { fmtService, fmtDate, fmtShort, relTime, fmtUtc, downloadCsv, copyToClipboard, fmtDefenderSource, defenderAlertUrl, sevClass, sevTone, getSevCount, pctTone, toneColor } from "../services/utils";
 import { showToast } from "../services/toast";
 import { useAuth, acApi, wbApi, openEntity, requestRefresh, clientFileName } from "../services/api";
 
@@ -31,8 +32,20 @@ export function SortTh<T extends string>({ label, col, sortBy, sortDir, onSort }
  * a subset — a CSV that looks complete and is not is worse than no export.
  * Supplying it makes the menu and the confirmation toast state the real scope.
  */
-export function ExportDropdown({ rows, filename: baseName, scopeTotal }: {
-  rows: Record<string, unknown>[]; filename: string; scopeTotal?: number;
+/**
+ * Puts a page's own export in the app header, where the design has it.
+ * The header is looked up after mount: on first load it is created in the same
+ * render. Without one (a component test) the button stays where it is.
+ */
+export function HeaderSlot({ children }: { children: React.ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setSlot(document.getElementById("hdr-export")), []);
+  return slot ? createPortal(children, slot) : <>{children}</>;
+}
+
+/** `header` puts the button in the app header: use it for the one export that is the page's own. */
+export function ExportDropdown({ rows, filename: baseName, scopeTotal, header = false }: {
+  rows: Record<string, unknown>[]; filename: string; scopeTotal?: number; header?: boolean;
 }) {
   // MSP mode: exports carry the client in their filename (U5).
   const filename = clientFileName(baseName);
@@ -44,11 +57,12 @@ export function ExportDropdown({ rows, filename: baseName, scopeTotal }: {
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, []);
-  return (
+  const control = (
     <div className="export-wrap" ref={ref}>
-      <button className="btn-export" onClick={() => setOpen(o => !o)} aria-label="Export options">
-        <Download size={13}/> Export
-        <ChevronRight size={11} style={{ marginLeft:2, transform: open?"rotate(90deg)":"none", transition:"transform .15s" }}/>
+      <button className="btn-export" onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}
+        aria-label={header ? "Export CSV options" : "Export options"}>
+        <Download size={header ? 14 : 13}/> {header ? "Export CSV" : "Export"}
+        {!header && <ChevronRight size={11} style={{ marginLeft:2, transform: open?"rotate(90deg)":"none", transition:"transform .15s" }}/>}
       </button>
       {open && (
         <div className="export-dropdown" role="menu">
@@ -73,6 +87,7 @@ export function ExportDropdown({ rows, filename: baseName, scopeTotal }: {
       )}
     </div>
   );
+  return header ? <HeaderSlot>{control}</HeaderSlot> : control;
 }
 
 // ─── Copy to clipboard button ───────────────────────────────────────────────────
@@ -121,7 +136,7 @@ export function CircleGauge({ pct, size = 72, color }: { pct: number; size?: num
   const r = (size - 10) / 2;
   const circ = 2 * Math.PI * r;
   const dash = Math.min(1, pct / 100) * circ;
-  const c = color ?? (pct >= 90 ? "var(--status-good-icon)" : pct >= 70 ? "var(--status-warn-icon)" : "var(--status-error-icon)");
+  const c = color ?? toneColor(pctTone(pct));
   return (
     <svg viewBox={`0 0 ${size} ${size}`} style={{ width: "100%", height: "100%", maxWidth: size, maxHeight: size }} data-inline-style="inline-69271fc98e">
       <circle cx={size/2} cy={size/2} r={r} fill="none" stroke="var(--color-border)" strokeWidth="6" />
@@ -267,7 +282,22 @@ export function MiniBarChart({ items }: { items: { label: string; value: number;
           <div className="mbc-track">
             <div className="mbc-fill" style={{ width: `${(item.value/max)*100}%`, background: item.color ?? "var(--accent-light)" }} />
           </div>
-          <span className="mbc-val">{item.value}</span>
+          <span className="mbc-val">{item.value.toLocaleString("en-GB")}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Labelled percentage bars, as the design draws registration and usage. */
+export function PctBars({ items }: { items: { label: string; pct: number; tone: "good" | "info" | "error" | "warning"; title?: string }[] }) {
+  return (
+    <div className="mini-bar-chart">
+      {items.map(i => (
+        <div key={i.label} className="mbc-row" title={i.title}>
+          <span className="mbc-label trunc">{i.label}</span>
+          <svg className="mbc-track" width="100%" height="9" aria-hidden="true"><rect className={`mbc-${i.tone}`} height="9" width={`${Math.min(100, Math.max(0, i.pct))}%`}/></svg>
+          <span className="mbc-val">{i.pct}%</span>
         </div>
       ))}
     </div>
@@ -284,9 +314,15 @@ export function Badge({ label, tone, icon }: { label: string; tone: Tone; icon?:
   );
 }
 
+/** Severity as the design marks it in a table: a coloured dot and word, leaving pills for status. */
+export function SevMark({ level }: { level?: string | null }) {
+  const l = (level || "informational").toLowerCase();
+  const known = ["critical", "high", "medium", "low"].includes(l);
+  return <span className={`sev-pill sev-pill-${known ? l : "info"}`}>{l === "informational" ? "Info" : l}</span>;
+}
+
 export function StatusDot({ status }: { status: Tone }) {
-  const c = { good:"var(--status-good-icon)", warning:"var(--status-warn-icon)", error:"var(--status-error-icon)", neutral:"var(--color-faint)", info:"var(--color-primary)" }[status];
-  return <span className="status-dot" style={{ background: c }} />;
+  return <span className="status-dot" style={{ background: toneColor(status) }} />;
 }
 
 export function StatBox({ value, label, color, sub }: { value: string|number; label: string; color?: string; sub?: string }) {
@@ -335,14 +371,14 @@ export function KpiTile({ icon, label, value, sub, tone="neutral", needsPerm, on
   // the redesign's KPI cards are icon-less (label + tone value + sub).
   { icon?: React.ReactNode; label: string; value: React.ReactNode; sub?: string; tone?: Tone; needsPerm?: boolean; onClick?: () => void; active?: boolean; help?: string }) {
   void icon;
-  const displayValue = typeof value === "number" && value < 0 ? 0 : value;
+  const displayValue = typeof value === "number" ? Math.max(0, value).toLocaleString("en-GB") : value;
   const inner = (
     <div className="kpi-body">
       <div className="kpi-label">{label}</div>
       <div className="kpi-value">{displayValue}</div>
       {needsPerm
         ? <div className="kpi-perm"><Lock size={9}/> Needs permission</div>
-        : <div className="kpi-sub" title={sub ?? ""}>{sub || "\u00A0"}</div>}
+        : sub && <div className="kpi-sub" title={sub}>{sub}</div>}
     </div>
   );
   if (onClick) {
@@ -588,7 +624,7 @@ export function EmptyState({ icon, message }: { icon?: React.ReactNode; message:
 }
 
 export function ProgressBar({ pct, color }: { pct: number; color?: string }) {
-  const c = color ?? (pct>=90?"var(--status-good-icon)":pct>=70?"var(--status-warn-icon)":"var(--status-error-icon)");
+  const c = color ?? toneColor(pctTone(pct));
   return (
     <div className="prog-track">
       <div className="prog-fill" style={{ width:`${Math.min(100,pct)}%`, background:c }}/>

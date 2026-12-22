@@ -28,12 +28,13 @@ describe("TenantSwitcher", () => {
     expect(api.calls).toHaveLength(0);
   });
 
-  it("renders nothing in MSP mode when the user can see fewer than two clients", async () => {
+  it("names the client, with nothing to switch, when the user can see only one", async () => {
     setEditionMode("Msp");
     const api = mockApi({ "/api/tenants/me": { body: { current: "aaaa", tenants: [A] } } });
     const { container } = render(<TenantSwitcher />);
     await waitFor(() => expect(api.calls.length).toBe(1));
-    expect(container).toBeEmptyDOMElement();
+    await waitFor(() => expect(container).toHaveTextContent("Contoso"));
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 
   it("lists the permitted clients and marks unconnected ones", async () => {

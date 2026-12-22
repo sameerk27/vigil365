@@ -207,8 +207,8 @@ To receive alerts outside of the dashboard, you must configure your notification
 
 All secrets (like SMTP passwords and webhook URLs) are encrypted at rest with ASP.NET Core Data Protection (key ring in `DataProtection:KeyPath`). The SMTP password and webhook signing secret are never returned by the API. Webhook URLs are returned only to Admins, so they can edit them; other roles see only whether one is set.
 
-### 3. Alert Policies
-By default, Vigil365 imports a set of best-practice alert policies. You can customize these thresholds or create entirely new anomaly/activity-based policies in the **Alert Center > Policies** tab. 
+### 3. Alert Rules
+By default, Vigil365 imports a set of best-practice alert rules. You can customise these thresholds or create new anomaly or activity-based rules under **Alerts > Rules & Notifications**, on the **Rules** tab.
 
 An open alert whose policy is disabled, switched off for the client, or deleted resolves on its own shortly afterwards. **Suppression rules** that name entities (users, devices, an activity's target) suppress an alert only when every entity it affects is covered; a rule for one service account no longer hides the other users in the same alert.
 

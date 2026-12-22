@@ -30,7 +30,7 @@ describe("UserManagementPage load failures (cli-13)", () => {
     expect(await screen.findByText("Couldn't load the activity log")).toBeInTheDocument();
     expect(screen.queryByText("No activity recorded yet.")).toBeNull();
     // The users list loaded fine and is still shown.
-    expect(screen.getByText("Users (1)")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: user.email })).toBeInTheDocument();
 
     fail = false;
     await userEvent.click(within(activityLog()).getByRole("button", { name: /Retry/ }));
@@ -89,7 +89,7 @@ describe("UserManagementPage headline figures", () => {
     expect(within(await screen.findByRole("row", { name: /new@x\.test/ })).getByText("Invited")).toBeInTheDocument();
     expect(screen.getByText("App users").parentElement).toHaveTextContent("21 not signed in yet");
     expect(screen.getByText("Analysts").parentElement).toHaveTextContent("1");
-    await vi.waitFor(() => expect(screen.getByText("API tokens").parentElement).toHaveTextContent("1active"));
+    await vi.waitFor(() => expect(screen.getByText("API tokens").parentElement).toHaveTextContent(/^API tokens1$/));
 
     await userEvent.type(screen.getByLabelText("Search the activity log"), "nothing");
     expect(screen.getByText(/No entries match this search/)).toBeInTheDocument();

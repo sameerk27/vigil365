@@ -20,13 +20,14 @@ test('a failed refresh keeps the open alerts on screen and says the list may be 
     },
   });
   await page.goto('/#/alertcenter');
+  await page.getByRole('tab', { name: 'Alerts' }).click();
   const row = page.locator('tr', { hasText: 'Risky sign-ins spike' });
   await expect(row).toBeVisible();
   // Every unmocked dashboard panel failed; clear that banner so the next one is ours.
   await page.getByRole('button', { name: 'Dismiss' }).click();
 
   fail = true;
-  await page.getByRole('tab', { name: 'Policies' }).click();
+  await page.getByRole('tab', { name: 'Rules' }).click();
   await page.getByRole('tab', { name: 'Alerts' }).click(); // re-reads the alerts
   await expect(page.getByRole('alert')).toContainText('Alert rules or triggered alerts failed to load');
   await expect(row).toBeVisible();
@@ -54,6 +55,6 @@ test('MSP: the digest CSV is named after the client (tq-7)', async ({ page }) =>
   }));
   await page.goto('/#/reports');
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'CSV' }).click();
+  await page.getByRole('button', { name: 'CSV', exact: true }).click();
   expect((await download).suggestedFilename()).toBe('contoso-ltd-vigil365-digest-2026-10-02.csv');
 });

@@ -19,7 +19,7 @@ test('Rules: the Copilot and Power Platform rules say which permission they are 
     },
   });
   await page.goto('/#/alertcenter');
-  await page.getByRole('tab', { name: 'Policies' }).click();
+  await page.getByRole('tab', { name: 'Rules' }).click();
 
   await expect(page.getByRole('alert').filter({ hasText: 'need one more permission' })).toContainText('AuditLogsQuery.Read.All');
   await expect(page.getByLabel('High-risk connectors')).toContainText('Gmail');
