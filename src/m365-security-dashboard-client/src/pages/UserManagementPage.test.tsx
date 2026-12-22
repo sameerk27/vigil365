@@ -92,6 +92,26 @@ describe("UserManagementPage headline figures", () => {
     await vi.waitFor(() => expect(screen.getByText("API tokens").parentElement).toHaveTextContent(/^API tokens1$/));
 
     await userEvent.type(screen.getByLabelText("Search the activity log"), "nothing");
-    expect(screen.getByText(/No entries match this search/)).toBeInTheDocument();
+    expect(screen.getByText(/No entries match these filters/)).toBeInTheDocument();
+  });
+});
+
+describe("UserManagementPage activity log", () => {
+  it("hides routine clean-up until asked, and shows 25 entries at a time", async () => {
+    const people = Array.from({ length: 30 }, (_, i) => ({ ...entry, id: 100 + i }));
+    mockApi({
+      "GET /api/tenants": { body: [] }, "GET /api/tenants/assignments": { body: {} }, "GET /api/api-tokens": { body: [] },
+      "GET /api/admin/users": { body: [user] },
+      "GET /api/admin/audit-log": { body: [{ ...entry, id: 1, actorEmail: "system", action: "retention.prune" }, ...people] },
+    });
+    page();
+    expect(await within(activityLog()).findByText("30 of 31")).toBeInTheDocument();
+    const rows = () => within(activityLog()).getAllByRole("row").length - 1;
+    expect(rows()).toBe(25);
+    expect(within(activityLog()).queryByText("retention.prune")).toBeNull();
+    await userEvent.click(within(activityLog()).getByRole("button", { name: "Show more" }));
+    expect(rows()).toBe(30);
+    await userEvent.selectOptions(within(activityLog()).getByLabelText("Filter the activity log"), "all");
+    expect(within(activityLog()).getByText("retention.prune")).toBeInTheDocument();
   });
 });

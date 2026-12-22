@@ -285,7 +285,8 @@ select, input { font: inherit; }
 .nav-badge.tone-critical { background: var(--sev-critical); }
 .nav-badge.tone-high     { background: var(--sev-high); }
 .nav-badge.tone-medium   { background: var(--sev-medium); }
-.nav-badge.tone-neutral  { background: #334155; }
+/* !important: the global .tone-neutral text colour is, and it is unreadable on this background. */
+.nav-badge.tone-neutral  { background: #334155; color: var(--text-on-dark) !important; }
 .nav-badge.tone-msp      { background: rgba(59,130,246,.3); color: #dbeafe; }
 
 /* ── Sidebar collapse toggle ─────────────────────────────────────────────── */
@@ -730,7 +731,8 @@ tr.clickable:focus-visible,
 .ov-score:focus-visible, .ov-kpi:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ov-gauge { position: relative; width: 112px; height: 112px; flex-shrink: 0; }
 .ov-gauge-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.ov-gauge-pct { font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1; color: var(--color-text); }
+/* 24px so a figure with a decimal ("36.9%") stays inside the ring. */
+.ov-gauge-pct { font-size: 24px; font-weight: 800; letter-spacing: -.02em; line-height: 1; color: var(--color-text); }
 .ov-gauge-pts { font-size: 10px; color: var(--color-muted); font-weight: 600; margin-top: 2px; }
 .ov-score-text { min-width: 0; }
 .ov-score-desc { font-size: 12.5px; color: var(--color-muted); margin-top: 8px; line-height: 1.5; }
@@ -2712,6 +2714,12 @@ tr.clickable:focus-visible,
 /* Overview */
 .ov-split-2, .ov-hero-row { margin-bottom: 0; }
 .ov-split-2 .svc-tiles { grid-template-columns: 1fr 1fr; }
+@media (max-width: 900px) {
+  .ov-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ov-score { flex: 1 1 300px; }
+  .ov-split-2 .svc-tiles { grid-template-columns: 1fr; }
+  .ov-split-3 { grid-template-columns: minmax(0, 1fr); }
+}
 .ov-link { white-space: nowrap; }
 .coll-rows { display: flex; flex-direction: column; gap: 11px; font-size: 12.5px; }
 .coll-rows > div { display: flex; justify-content: space-between; gap: 12px; }
@@ -2734,6 +2742,10 @@ tr.clickable:focus-visible,
 .queue-bar-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .card[aria-label="Alert queue"], .card[aria-label="Client portfolio"] { padding-top: 0; }
 .card[aria-label="Alert queue"] > .tbl-wrap, .card[aria-label="Client portfolio"] > .tbl-wrap { border-top: none; border-radius: var(--r-card); }
+
+/* Titles wrap: on one line, a long one pushed Status, Assignee and Detected off a laptop screen. */
+.queue-tbl td.al-title { white-space: normal; overflow: visible; min-width: 220px; }
+.queue-tbl td.queue-entity { max-width: 170px; }
 
 /* Sign-in Locations */
 .signin-top { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; }

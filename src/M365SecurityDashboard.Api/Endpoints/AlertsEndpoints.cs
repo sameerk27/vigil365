@@ -69,7 +69,8 @@ public static class AlertsEndpoints
             if (resolved.HasValue) query = query.Where(a => a.IsResolved == resolved.Value);
 
             var total = await query.CountAsync(ct);
-            var items = await query.OrderByDescending(a => a.DetectedAt)
+            // Id breaks ties, so an alert can't fall between two pages.
+            var items = await query.OrderByDescending(a => a.DetectedAt).ThenByDescending(a => a.Id)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
                 .ToListAsync(ct);

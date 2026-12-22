@@ -11,7 +11,7 @@ const PERM_ORDER = { missing: 0, unknown: 1, granted: 2 };
 
 export function SetupPage({ overview }: { overview?: Overview | null }) {
   const [status, setStatus] = useState<{ configured: boolean; tenantId: string; clientId: string; hasSecret: boolean; hasCertificate?: boolean; authMode?: string; loginInstance?: string; baseUrl?: string } | null>(null);
-  const [permissions, setPermissions] = useState<{ permission: string; features: string[]; status: "missing" | "granted" | "unknown" }[] | null>(null);
+  const [permissions, setPermissions] = useState<{ permission: string; features: string[]; optional?: boolean; status: "missing" | "granted" | "unknown" }[] | null>(null);
   const [tenantId, setTenantId] = useState("");
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
@@ -191,10 +191,10 @@ export function SetupPage({ overview }: { overview?: Overview | null }) {
                 <option value="unknown">Not checked</option>
               </select>
               <ExportDropdown header filename="graph-permissions.csv" scopeTotal={perms.length}
-                rows={shownPerms.map(p => ({ Permission: p.permission, Status: p.status, "Used for": p.features.join("; ") }))}/>
+                rows={shownPerms.map(p => ({ Permission: p.permission, Optional: p.optional ? "Yes" : "No", Status: p.status, "Used for": p.features.join("; ") }))}/>
             </div>
           ) : undefined}>
-          <p className="rec-intro">Worked out from the last collection: a source that failed is shown as missing its permission. A failure can have another cause, so check Entra before changing anything.</p>
+          <p className="rec-intro">Worked out from the last collection and from what the dashboard could read. Vigil365 runs without the optional ones, but the features listed beside them stay empty. A failure can have another cause, so check Entra before changing anything.</p>
           {permsFailed ? <InlineError title="Couldn't load permissions" message="Try again in a moment." onRetry={loadStatus}/>
             : perms.length === 0 ? <EmptyState icon={<ShieldCheck size={28}/>} message="Run a collection to check the permissions."/>
             : shownPerms.length === 0 ? <EmptyState message="No permissions match these filters."/>
@@ -205,7 +205,7 @@ export function SetupPage({ overview }: { overview?: Overview | null }) {
                   <tbody>
                     {shownPerms.map(p => (
                       <tr key={p.permission}>
-                        <td><span className="al-title">{p.permission}</span></td>
+                        <td><span className="al-title">{p.permission}</span>{p.optional && <span className="card-note"> Optional</span>}</td>
                         <td>
                           {p.status === "granted" ? <Badge label="Working" tone="good" icon={<Check size={12}/>}/> :
                            p.status === "missing" ? <Badge label="Missing" tone="error" icon={<X size={12}/>}/> :

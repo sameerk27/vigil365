@@ -50,23 +50,30 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
         ? Math.round(devices.compliancePct)
         : devEffectiveTotal > 0
           ? Math.max(0, Math.round((devEffectiveTotal - devNonCompliant) / devEffectiveTotal * 100))
-          : (devNonCompliant === 0 ? 100 : 0))
+          : 0)
     : 0;
+  // No devices is not "100% compliant": there is nothing to be compliant.
+  const devRateKnown = !!devices && !devTotalUnknown && devEffectiveTotal > 0;
 
   // ── Board-matched top (design: project/Overview.dc.html) — all from live data ──
   // Current open-alert counts by severity for the "Alerts by severity" bars.
   const sevCounts = useMemo(() => {
     const c = { Critical: 0, High: 0, Medium: 0, Low: 0 };
+    // The server counts every open alert; the loaded list is capped.
+    if (overview?.bySeverity) {
+      for (const k of Object.keys(c) as (keyof typeof c)[]) c[k] = overview.bySeverity[k] ?? 0;
+      return c;
+    }
     for (const a of activeAlerts) if (a.severity in c) c[a.severity as keyof typeof c]++;
     return c;
-  }, [activeAlerts]);
+  }, [activeAlerts, overview]);
   // Alerts first detected today — the board's "▲ N today" delta.
   const alertsToday = useMemo(() => {
     const today = new Date().toDateString();
     return activeAlerts.filter(a => { const d = new Date(a.detectedAt); return !isNaN(+d) && d.toDateString() === today; }).length;
   }, [activeAlerts]);
-  const criticalUnassigned = useMemo(
-    () => activeAlerts.filter(a => a.severity === "Critical" && !a.assignedTo).length, [activeAlerts]);
+  const criticalLoaded = useMemo(() => activeAlerts.filter(a => a.severity === "Critical"), [activeAlerts]);
+  const criticalUnassigned = criticalLoaded.filter(a => !a.assignedTo).length;
   // Top 5 open alerts, most severe then most recent, for the recent-alerts table.
   const recentHigh = useMemo(() => [...activeAlerts]
     .sort((a, b) => (SEV_RANK[b.severity] ?? 0) - (SEV_RANK[a.severity] ?? 0)
@@ -97,7 +104,7 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
     { Measure: "Open alerts", Value: String(openTotal) },
     ...Object.entries(sevCounts).map(([sev, n]) => ({ Measure: `${sev} alerts`, Value: String(n) })),
     { Measure: "MFA coverage", Value: mfaKnown ? `${mfaPct}%` : "Not available" },
-    { Measure: "Devices compliant", Value: devices && !devTotalUnknown ? `${devComplPct}%` : "Not available" },
+    { Measure: "Devices compliant", Value: devRateKnown ? `${devComplPct}%` : "Not available" },
     ...(serviceHealth ? services.map(s => ({ Measure: `Service: ${s.name}`, Value: s.status })) : []),
     { Measure: "Last collected", Value: overview?.lastRun?.completedAt ?? "Never" },
   ];
@@ -191,7 +198,7 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
             title="Critical open alerts — click to open the alert queue">
             <div className="kpi-l">Critical</div>
             <div className="ov-kpi-v ov-kpi-v-crit">{sevCounts.Critical}</div>
-            <div className="ov-kpi-delta">{sevCounts.Critical === 0 ? "none open" : criticalUnassigned > 0 ? `${criticalUnassigned} unassigned` : "all assigned"}</div>
+            <div className="ov-kpi-delta">{sevCounts.Critical === 0 ? "none open" : criticalUnassigned > 0 ? `${criticalUnassigned} unassigned` : criticalLoaded.length < sevCounts.Critical ? "open now" : "all assigned"}</div>
           </button>
           <button type="button" className="card ov-kpi" onClick={() => crossNavigate({ page: "identity", search: "mfa" })}
             title="MFA coverage — click to open Identity">
@@ -204,10 +211,10 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
           <button type="button" className="card ov-kpi" onClick={() => crossNavigate({ page: "devices" })}
             title="Device compliance — click to open Devices">
             <div className="kpi-l">Devices compliant</div>
-            <div className="ov-kpi-v">{devices && !devTotalUnknown ? `${devComplPct}%` : "—"}</div>
-            {devices && !devTotalUnknown
+            <div className="ov-kpi-v">{devRateKnown ? `${devComplPct}%` : "—"}</div>
+            {devRateKnown
               ? <ProgressBar pct={devComplPct}/>
-              : <div className="ov-kpi-delta">{devTotalUnknown ? "device total not read" : "no data yet"}</div>}
+              : <div className="ov-kpi-delta">{devTotalUnknown ? "device total not read" : devices ? "no devices enrolled" : "no data yet"}</div>}
           </button>
         </div>
       </div>
@@ -216,7 +223,7 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
       <div className="ov-split-2">
         <Card title="Alerts by severity"
           action={<button className="ov-link" onClick={() => crossNavigate({ page: "incidents" })}>View queue →</button>}>
-          {activeAlerts.length > 0
+          {openTotal > 0
             ? <MiniBarChart items={[
                 { label: "Critical", value: sevCounts.Critical, color: "var(--sev-critical)" },
                 { label: "High", value: sevCounts.High, color: "var(--sev-high)" },

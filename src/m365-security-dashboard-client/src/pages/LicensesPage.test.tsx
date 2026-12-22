@@ -15,9 +15,9 @@ const rows = () => within(screen.getByRole("table", { name: "Licence inventory" 
 describe("LicensesPage", () => {
   it("lists paid licences, largest first, with free ones kept apart", () => {
     render(<LicensesPage licenses={licenses} inactive={null} passwords={null}/>);
-    expect(rows()[0]).toHaveTextContent(/SPE_E3.*14 spare/);
+    expect(rows()[0]).toHaveTextContent(/Microsoft 365 E3.*SPE_E3.*14 spare/);
     expect(rows()[1]).toHaveTextContent(/SPE_E5.*All assigned/);
-    expect(screen.getByText(/FLOW_FREE \(40 assigned\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Power Automate Free \(40 assigned\)/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Search licences"), { target: { value: "e5" } });
     expect(rows()).toHaveLength(1);
   });

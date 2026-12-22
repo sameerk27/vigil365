@@ -28,6 +28,11 @@ public static class DashboardEndpoints
                 .CountAsync(a => !a.IsResolved && a.Service == M365ServiceArea.ServiceHealth, ct);
             var lastRun = await db.CollectionRuns.AsNoTracking().OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
 
+            var bySeverity = (await alerts
+                .GroupBy(a => a.Severity)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .ToListAsync(ct)).ToDictionary(g => g.Key.ToString(), g => g.Count);
+
             var byService = await alerts
                 .GroupBy(a => a.Service)
                 .Select(g => new { service = g.Key.ToString(), count = g.Count() })
@@ -46,6 +51,7 @@ public static class DashboardEndpoints
                 totalActive,
                 highPriority = high,
                 criticalCount = critical,
+                bySeverity,
                 serviceAdvisories = advisories,
                 lastRun,
                 byService,
@@ -405,6 +411,9 @@ public static class DashboardEndpoints
                 total = issues.Count,
                 issues = issues.Select(i => new
                 {
+                    // Lets the queue open the stored alert, and spot the same Microsoft issue raised as a mail-flow alert.
+                    id = i.Id,
+                    externalId = i.ExternalId,
                     title = i.Title,
                     description = i.Description,
                     severity = i.Severity.ToString(),

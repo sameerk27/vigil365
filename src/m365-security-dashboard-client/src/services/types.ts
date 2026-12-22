@@ -16,6 +16,8 @@ export type SecurityAlert = {
 export type Overview = {
   totalActive: number; highPriority: number;
   criticalCount?: number;
+  /** Open alerts per severity, counted over the whole database. */
+  bySeverity?: Partial<Record<AlertSeverity, number>>;
   /** Open M365 service-health advisories — reported separately, never counted as security alerts. */
   serviceAdvisories?: number;
   lastRun?: { startedAt: string; completedAt?: string; status: string; alertsUpserted: number; sourceFailures: number };
@@ -50,7 +52,7 @@ export type DevicesData = {
 
 export type ServiceHealthData = {
   total: number;
-  issues: { title: string; description?: string; severity: string; detectedAt: string; portalUrl?: string }[];
+  issues: { id?: number; externalId?: string | null; title: string; description?: string; severity: string; detectedAt: string; portalUrl?: string }[];
 };
 
 export type LicenseSku = { name: string; consumed: number; purchased: number; available: number };

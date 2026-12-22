@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { skuName } from "../services/skuNames";
 import { Package, UserX, Search, Clock, UserCheck } from "lucide-react";
 import { LicenseData, InactiveUsersData, PasswordExpiryData } from "../services/types";
 import { fmtDate, expiryChip, seatUse } from "../services/utils";
@@ -39,8 +40,8 @@ export function LicensesPage({ licenses, inactive, passwords }: {
   const filteredSkus = useMemo(() => {
     const q = skuSearch.trim().toLowerCase();
     const dir = skuDir === "asc" ? 1 : -1;
-    return (licenses?.skus ?? []).filter(s => !q || s.name.toLowerCase().includes(q))
-      .sort((a, b) => dir * (skuSort === "name" ? a.name.localeCompare(b.name) : a[skuSort] - b[skuSort]) || a.name.localeCompare(b.name));
+    return (licenses?.skus ?? []).filter(s => !q || `${s.name} ${skuName(s.name)}`.toLowerCase().includes(q))
+      .sort((a, b) => dir * (skuSort === "name" ? skuName(a.name).localeCompare(skuName(b.name)) : a[skuSort] - b[skuSort]) || a.name.localeCompare(b.name));
   }, [licenses, skuSearch, skuSort, skuDir]);
 
   // A failed read comes back with zero totals; those must not look like real figures.
@@ -68,7 +69,7 @@ export function LicensesPage({ licenses, inactive, passwords }: {
               <Search size={14} aria-hidden="true"/>
               <input className="search-input" aria-label="Search licences" value={skuSearch} onChange={e=>setSkuSearch(e.target.value)} placeholder="Licence name"/>
             </label>
-            <ExportDropdown header filename="licenses.csv" rows={filteredSkus.map(s=>({ Licence:s.name, Owned:s.purchased, Assigned:s.consumed, Available:s.available }))}/>
+            <ExportDropdown header filename="licenses.csv" rows={filteredSkus.map(s=>({ Licence:skuName(s.name), Code:s.name, Owned:s.purchased, Assigned:s.consumed, Available:s.available }))}/>
           </div>
         ) : undefined}>
         {!ready
@@ -89,7 +90,7 @@ export function LicensesPage({ licenses, inactive, passwords }: {
                 <tbody>
                   {filteredSkus.map(s => (
                     <tr key={s.name}>
-                      <td><span className="al-title">{s.name}</span></td>
+                      <td><span className="al-title">{skuName(s.name)}</span>{skuName(s.name) !== s.name && <div className="al-desc">{s.name}</div>}</td>
                       <td>{s.purchased.toLocaleString("en-GB")}</td>
                       <td>{s.consumed.toLocaleString("en-GB")}</td>
                       <td>{s.available.toLocaleString("en-GB")}</td>
@@ -100,7 +101,7 @@ export function LicensesPage({ licenses, inactive, passwords }: {
               </table>
             </div>}
         {ready && free.length > 0 && (
-          <p className="lic-free">Free and trial licences, not counted above: {free.map(f => `${f.name} (${f.consumed.toLocaleString("en-GB")} assigned)`).join(", ")}.</p>
+          <p className="lic-free">Free and trial licences, not counted above: {free.map(f => `${skuName(f.name)} (${f.consumed.toLocaleString("en-GB")} assigned)`).join(", ")}.</p>
         )}
       </Card>
 

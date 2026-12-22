@@ -123,6 +123,20 @@ version lives in exactly two places — the API's `<Version>` and the client's
   history table reads as a zebra data grid. No change to the figures, exports or behaviour.
 
 ### Fixed
+- **Open alerts no longer go missing.** The app loaded the newest 200 alerts, resolved ones included, so
+  recently resolved alerts could push open ones out of the Alert Queue, Overview and badges. It now loads
+  open alerts on their own (up to 1,000, and says so past that). Overview's severity counts cover them all.
+- **Overview no longer says "100%" compliant when no devices are enrolled.**
+- **Identity's "Users without MFA" listed people who had registered.** It now lists only those who haven't.
+- **Setup lists every Graph permission,** marks the optional ones, and shows the ones that are missing.
+  It used to check only those the collector uses.
+- **The Alert Queue lists each Microsoft service issue once** instead of two or three times, keeps Status,
+  Assignee and Detected on screen on a laptop, and sorts by any column.
+- **Sidebar badges count open items.** They used to count what was new since your last visit, resolved
+  alerts included, and cleared when you opened the page. The M365 Health badge is readable again.
+- Overview fits narrow windows, and its setup checklist lists only the steps still to do.
+- The Activity Log shows 25 entries at a time and hides routine clean-up unless you ask for it.
+- Licences show product names, such as "Microsoft 365 E5", with Microsoft's code beneath.
 - **The account menu no longer slides off the right of the screen** on a laptop-width window once a
   collection has run. The "Last run" chip and search box give way instead.
 - **Setup works with a certificate.** Saving used to demand a client secret even when a certificate

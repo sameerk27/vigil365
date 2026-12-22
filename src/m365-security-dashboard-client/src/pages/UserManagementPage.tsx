@@ -45,6 +45,10 @@ type UserSort = "name" | "email" | "role" | "seen";
 const ROLE_ORDER: Record<string, number> = { Admin: 0, Analyst: 1, Viewer: 2 };
 /** The API returns at most this many log entries, newest first. */
 const AUDIT_CAP = 200;
+/** Entries shown before "Show more". */
+const AUDIT_PAGE = 25;
+/** Written by the nightly clean-up. They would bury what people did. */
+const ROUTINE_ACTION = "retention.prune";
 /** An invited user who hasn't signed in has the earliest possible date as "last seen". */
 const neverSeen = (u: ManagedUser) => new Date(u.lastSeenAt).getFullYear() <= 1;
 
@@ -61,6 +65,8 @@ export function UserManagementPage() {
   };
   const [tokenCount, setTokenCount] = useState<number | null>(null);
   const [auditSearch, setAuditSearch] = useState("");
+  const [auditScope, setAuditScope] = useState<"people" | "all">("people");
+  const [auditShown, setAuditShown] = useState(AUDIT_PAGE);
   const shownUsers = useMemo(() => {
     const dir = userDir === "asc" ? 1 : -1;
     const name = (u: ManagedUser) => u.displayName || u.email;
@@ -73,7 +79,7 @@ export function UserManagementPage() {
   }, [users, userSearch, roleFilter, userSort, userDir]);
   const [audit, setAudit] = useState<AuditRow[] | null>(null);
   const shownAudit = useMemo(() => (audit ?? []).filter(a =>
-    matchesQuery(auditSearch, a.actorEmail, a.action, a.targetId, a.targetType, a.details, a.tenantName, a.ipAddress)), [audit, auditSearch]);
+    (auditScope === "all" || a.action !== ROUTINE_ACTION) && matchesQuery(auditSearch, a.actorEmail, a.action, a.targetId, a.targetType, a.details, a.tenantName, a.ipAddress)), [audit, auditSearch, auditScope]);
   // A failed read is not an empty list: "No users yet" / "No activity recorded
   // yet" would tell an Admin that nobody has access, or that nothing happened.
   const [usersError, setUsersError] = useState<string | null>(null);
@@ -358,13 +364,17 @@ export function UserManagementPage() {
       <Card title="Activity Log"
         badge={verify
           ? <Badge label={verify.valid ? "Chain verified" : "TAMPERED"} tone={verify.valid ? "good" : "error"}/>
-          : <Badge label={!audit || auditError ? "—" : auditSearch ? `${shownAudit.length} of ${audit.length}` : `${audit.length >= AUDIT_CAP ? "latest " : ""}${audit.length} events`} tone="neutral"/>}
+          : <Badge label={!audit || auditError ? "—" : shownAudit.length !== audit.length ? `${shownAudit.length} of ${audit.length >= AUDIT_CAP ? "latest " : ""}${audit.length}` : `${audit.length >= AUDIT_CAP ? "latest " : ""}${audit.length} events`} tone="neutral"/>}
         action={
           <div className="copilot-filters">
             <label className="search-box">
               <Search size={14} aria-hidden="true"/>
               <input className="search-input" aria-label="Search the activity log" value={auditSearch} onChange={e => setAuditSearch(e.target.value)} placeholder="Person, action or target"/>
             </label>
+            <select className="filter-sel" aria-label="Filter the activity log" value={auditScope} onChange={e => { setAuditScope(e.target.value as "people" | "all"); setAuditShown(AUDIT_PAGE); }}>
+              <option value="people">Hide routine clean-up</option>
+              <option value="all">All entries</option>
+            </select>
             <button className="btn-apply" data-inline-style="inline-84a31235d6"
               disabled={verifying} onClick={verifyChain}
               title="Recompute the SHA-256 hash chain over every entry to prove the log hasn't been edited or truncated">
@@ -396,7 +406,7 @@ export function UserManagementPage() {
           : audit.length === 0
           ? <EmptyState message="No activity recorded yet."/>
           : shownAudit.length === 0
-          ? <EmptyState message={`No entries match this search.${audit.length >= AUDIT_CAP ? ` It covers the latest ${AUDIT_CAP}; export the log to look further back.` : ""}`}/>
+          ? <EmptyState message={`No entries match these filters.${audit.length >= AUDIT_CAP ? ` It covers the latest ${AUDIT_CAP}; export the log to look further back.` : ""}`}/>
           : (
             <div className="tbl-wrap">
               <table className="data-tbl">
@@ -404,7 +414,7 @@ export function UserManagementPage() {
                   <tr><th scope="col">When</th>{isMspMode() && <th scope="col">Client</th>}<th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Details</th><th scope="col">IP</th></tr>
                 </thead>
                 <tbody>
-                  {shownAudit.map(a => (
+                  {shownAudit.slice(0, auditShown).map(a => (
                     <tr key={a.id}>
                       <td className="al-date" title={fmtDate(a.timestamp)}>{relTime(a.timestamp) || fmtDate(a.timestamp)}</td>
                       {isMspMode() && <td className="al-date">{a.tenantName ?? "MSP"}</td>}
@@ -417,6 +427,11 @@ export function UserManagementPage() {
                   ))}
                 </tbody>
               </table>
+              {shownAudit.length > auditShown && (
+                <div className="tbl-count">
+                  Showing {auditShown} of {shownAudit.length}. <button type="button" className="ov-link" onClick={() => setAuditShown(n => n + AUDIT_PAGE)}>Show more</button>
+                </div>
+              )}
             </div>
           )}
       </Card>

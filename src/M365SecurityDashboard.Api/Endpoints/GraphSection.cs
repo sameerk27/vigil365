@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.Options;
+using M365SecurityDashboard.Api.Data.Tenancy;
 using M365SecurityDashboard.Api.Services;
 
 namespace M365SecurityDashboard.Api.Endpoints;
@@ -30,11 +31,14 @@ internal static class GraphSection
         object empty, string? requiredPermission, Func<GraphApiClient, Task<object>> body, CancellationToken ct) =>
         RunCoreAsync(logger, creds.IsConfiguredAsync, services.GetRequiredService<GraphApiClient>,
             services.GetService<IOptions<JsonOptions>>()?.Value.SerializerOptions ?? new JsonSerializerOptions(JsonSerializerDefaults.Web),
-            empty, requiredPermission, body, ct);
+            empty, requiredPermission, body, ct,
+            granted => services.GetService<GraphPermissionObservations>()?
+                .Record(services.GetService<ITenantContext>()?.Current, requiredPermission!, granted));
 
     internal static async Task<IResult> RunCoreAsync<TClient>(
         ILogger logger, Func<CancellationToken, Task<bool>> isConfigured, Func<TClient> client, JsonSerializerOptions json,
-        object empty, string? requiredPermission, Func<TClient, Task<object>> body, CancellationToken ct)
+        object empty, string? requiredPermission, Func<TClient, Task<object>> body, CancellationToken ct,
+        Action<bool>? observePermission = null)
     {
         if (!await isConfigured(ct)) return Shape(empty, json, configured: false, error: null);
         try
@@ -42,6 +46,7 @@ internal static class GraphSection
             var c = client();
             var payload = await body(c);
             var partial = c is GraphApiClient g && g.IncompleteReads.Count > 0;
+            if (requiredPermission is not null) observePermission?.Invoke(true);
             return Shape(payload, json, configured: true, error: null, partial);
         }
         // A cancelled request has nobody to answer. An HttpClient timeout is also an
@@ -49,6 +54,7 @@ internal static class GraphSection
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogError(ex, "Dashboard endpoint error");
+            if (requiredPermission is not null && GraphErrorHint.IsMissingPermission(ex.Message)) observePermission?.Invoke(false);
             return Shape(empty, json, configured: true,
                 error: GraphErrorHint.DescribeOrNull(ex.Message, requiredPermission) ?? GenericError);
         }

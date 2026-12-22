@@ -139,6 +139,13 @@ public static class GraphErrorHint
         : raw.Contains("404") || raw.Contains("NotFound", StringComparison.OrdinalIgnoreCase) ? Failure.NotFound
         : Failure.Unknown;
 
+    /// <summary>Refused for want of a permission. Graph also answers 403 when the tenant lacks a
+    /// licence for the feature, and granting a permission would not fix that.</summary>
+    public static bool IsMissingPermission(string? raw)
+        => Classify(raw ?? "") == Failure.PermissionDenied
+        && !raw!.Contains("licens", StringComparison.OrdinalIgnoreCase)
+        && !raw.Contains("premium", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsPermissionDenied(string raw)
         => raw.Contains("403")
         || raw.Contains("accessDenied", StringComparison.OrdinalIgnoreCase)
