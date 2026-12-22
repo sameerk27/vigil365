@@ -1191,6 +1191,8 @@ tr.clickable:focus-visible,
 
 /* Truncation helper */
 .trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A long name or address is cut short (full text on hover) so later columns stay on a laptop screen. */
+.data-tbl td.cell-cap { max-width: 240px; }
 
 /* ── Error banner (top-level) ────────────────────────────────────────────── */
 .sys-status-banner {
@@ -2588,6 +2590,9 @@ tr.clickable:focus-visible,
 .posture-check:hover, .posture-check:focus-visible { color: var(--accent); text-decoration: underline; }
 .posture-id { display: block; font-family: var(--font-mono); font-size: 11px; color: var(--color-muted); }
 .posture-finding { max-width: 380px; line-height: 1.5; }
+/* Licence names can be very long; on one line they pushed the column off the screen. */
+.posture-tbl td:first-child { min-width: 200px; }
+.posture-tbl .posture-licence { min-width: 150px; line-height: 1.5; }
 .posture-detail h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--color-muted); margin: 14px 0 4px; }
 .posture-detail h3:first-child { margin-top: 0; }
 .posture-detail p, .posture-detail ol { margin: 0; font-size: 13px; line-height: 1.55; }

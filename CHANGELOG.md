@@ -123,6 +123,7 @@ version lives in exactly two places — the API's `<Version>` and the client's
   history table reads as a zebra data grid. No change to the figures, exports or behaviour.
 
 ### Fixed
+- The Licence posture checks, Tenant Activity and Activity Log tables fit a laptop screen when names are long.
 - **Alerts can be triaged and given notes again.** The app redraws every second, and each redraw moved the
   cursor to the popup's Close button, which shut dropdowns and stopped typing. This affected every details
   popup. A saved disposition or owner now also shows in the queue straight away, and a typed owner has an

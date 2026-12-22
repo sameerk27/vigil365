@@ -239,7 +239,7 @@ export function PosturePage() {
           <EmptyState message="No checks match these filters."/>
         ) : (
           <div className="tbl-wrap">
-            <table className="data-tbl" aria-label="Checks">
+            <table className="data-tbl posture-tbl" aria-label="Checks">
               <thead>
                 <tr>
                   <SortTh label="Check" col="title" sortBy={sortBy} sortDir={sortDir} onSort={onSort}/>
@@ -259,7 +259,7 @@ export function PosturePage() {
                     <td className="al-date">{f.workload}</td>
                     <td><Badge label={meta(f.status).label} tone={meta(f.status).tone}/></td>
                     <td className="posture-finding">{f.detail}</td>
-                    <td className="al-date">{licenceCell(f)}</td>
+                    <td className="posture-licence">{licenceCell(f)}</td>
                   </tr>
                 ))}
               </tbody>

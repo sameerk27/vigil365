@@ -92,3 +92,20 @@ test('an alert can be triaged and given a note, and the queue shows it', async (
   await page.locator('.queue-tbl tbody tr', { hasText: 'Exchange issue' }).click();
   await expect(disposition).toHaveValue('escalated');
 });
+
+test('the activity tables fit a laptop screen when addresses are long', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const who = 'a.very.long.username@contososandbox.example.test';
+  await signIn(page, { mode: 'Single', role: 'Admin', api: {
+    'GET /api/audit-events': { total: 1, page: 1, pageSize: 50, items: [{ id: 1, activity: 'Update application – Certificates and secrets management', category: 'ApplicationManagement', source: 'directoryAudit', actorUpn: who, targetName: 'A very long application name that an administrator typed in full once', result: 'success', occurredAt: at(1) }] },
+    'GET /api/admin/users': [],
+    'GET /api/admin/audit-log': [{ id: 1, timestamp: at(1), actorEmail: who, action: 'alert.disposition', targetType: 'user', targetId: who, details: 'disposition set to reviewed after checking with the user', ipAddress: '203.0.113.10' }],
+  } });
+  for (const [route, text] of [['activityfeed', 'Certificates and secrets'], ['users', 'disposition set to reviewed']]) {
+    await page.goto(`/#/${route}`);
+    const table = page.locator('table', { hasText: text });
+    await expect(table).toBeVisible();
+    const { needed, available } = await table.evaluate(t => ({ needed: t.scrollWidth, available: t.parentElement!.clientWidth }));
+    expect(needed, route).toBeLessThanOrEqual(available);
+  }
+});

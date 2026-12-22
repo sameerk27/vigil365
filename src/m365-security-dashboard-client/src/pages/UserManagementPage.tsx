@@ -422,9 +422,9 @@ export function UserManagementPage() {
                     <tr key={a.id}>
                       <td className="al-date" title={fmtDate(a.timestamp)}>{relTime(a.timestamp) || fmtDate(a.timestamp)}</td>
                       {isMspMode() && <td className="al-date">{a.tenantName ?? "MSP"}</td>}
-                      <td className="al-date">{a.actorEmail}</td>
+                      <td className="al-date trunc cell-cap" title={a.actorEmail ?? undefined}>{a.actorEmail}</td>
                       <td><Badge label={a.action} tone="neutral"/></td>
-                      <td className="al-date">{a.targetId || a.targetType}</td>
+                      <td className="al-date trunc cell-cap" title={a.targetId ?? undefined}>{a.targetId || a.targetType}</td>
                       <td data-inline-style="inline-af7da65b76">{a.details}</td>
                       <td className="al-date" title={a.userAgent || undefined}>{a.ipAddress || "—"}</td>
                     </tr>
