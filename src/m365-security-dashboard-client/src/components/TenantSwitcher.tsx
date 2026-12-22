@@ -1,13 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { Building2 } from "lucide-react";
-import { getSelectedTenantId, setSelectedTenantId, isMspMode } from "../services/api";
+import { Building2, ChevronDown } from "lucide-react";
+import { getActiveClientName, getSelectedTenantId, setSelectedTenantId, isMspMode } from "../services/api";
 import { loadMyTenants, type MyTenants } from "../services/tenants";
 
 /**
  * Header control that picks which client tenant every API call is scoped to.
- * Renders nothing for a single-tenant install (or a user assigned to only one
- * client): there is nothing to choose and the server picks it. Changing the
- * selection reloads the app so no page keeps another tenant's data in state.
+ * Renders nothing for a single-tenant install, and a plain name for a user
+ * assigned to only one client: the server picks it. Changing the selection reloads the app so no page keeps another tenant's data in state.
  */
 export function TenantSwitcher() {
   const [mine, setMine] = useState<MyTenants | null>(null);
@@ -29,14 +28,27 @@ export function TenantSwitcher() {
     return () => { cancelled = true; };
   }, []);
 
-  if (!isMspMode() || !mine || mine.tenants.length < 2) return null;
+  // The chip names the client every number on the page is for, even when there
+  // is nothing to switch to (one client, or the list is still loading).
+  const canSwitch = isMspMode() && !!mine && mine.tenants.length >= 2;
+  const current = getSelectedTenantId() ?? mine?.current ?? "";
+  const name = mine?.tenants.find(t => t.id === current)?.name ?? getActiveClientName();
+  if (!canSwitch) {
+    return name ? (
+      <span className="hdr-chip" title="Every number on this page is for this client">
+        <Building2 size={15} aria-hidden="true" /><span className="hdr-client">{name}</span>
+      </span>
+    ) : null;
+  }
 
-  const current = getSelectedTenantId() ?? mine.current ?? "";
   return (
-    <label className="tenant-switcher" title="Client tenant this view is scoped to">
-      <Building2 size={14} aria-hidden="true" />
+    // The real select lies over the chip: native keyboard and screen-reader
+    // behaviour with the design's look.
+    <label className="hdr-chip hdr-chip-select" title="Every number on this page is for this client">
+      <Building2 size={15} aria-hidden="true" />
+      <span className="hdr-client" aria-hidden="true">{name ?? "Select a client…"}</span>
+      <ChevronDown size={13} className="hdr-chip-caret" aria-hidden="true" />
       <select
-        className="filter-sel tenant-switcher-sel"
         aria-label="Client tenant"
         value={current}
         onChange={e => {
@@ -46,7 +58,7 @@ export function TenantSwitcher() {
         }}
       >
         {!current && <option value="">Select a client…</option>}
-        {mine.tenants.map(t => (
+        {mine!.tenants.map(t => (
           <option key={t.id} value={t.id}>
             {t.name}{!t.configured ? " (not connected)" : ""}
           </option>

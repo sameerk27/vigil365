@@ -117,7 +117,7 @@ export function PolicyPackControls({ onChanged }: { onChanged: () => void | Prom
         title={mayImport ? undefined : "Only an Admin can import policies: imported policies apply to every client."}>
         <Upload size={13}/> Import
       </button>
-      <input ref={fileRef} type="file" accept="application/json,.json"
+      <input ref={fileRef} type="file" aria-label="Rule pack file" accept="application/json,.json"
         data-inline-style="inline-6e22c58a7a" onChange={onFilePicked}/>
 
       {result && (

@@ -66,7 +66,7 @@ test('MSP admin with several clients and none chosen lands on Choose a client, w
   await expect(page.getByText('Client roster')).toBeVisible();
   await expect(page.getByRole('button', { name: /Add client/ })).toBeVisible();
   // Worst posture first: Contoso (2 critical) before Fabrikam (not connected).
-  await expect(page.locator('.rollup-card .rollup-name')).toHaveText(['Contoso Ltd', 'Fabrikam Inc']);
+  await expect(page.locator('.cl-portfolio tbody tr td:first-child strong')).toHaveText(['Contoso Ltd', 'Fabrikam Inc']);
   // Nothing tenant-scoped was requested — those would all fail closed with 400.
   expect(calls.filter(c => !c.includes('/api/auth/') && !c.includes('/api/tenants'))).toEqual([]);
 });
@@ -85,7 +85,7 @@ test('picking a client opens its dashboard, names it, and scopes every call to i
   const sent: (string | undefined)[] = [];
   page.on('request', r => { if (r.url().includes('/api/dashboard')) sent.push(r.headers()['x-vigil-tenant']); });
 
-  await page.locator('.rollup-card', { hasText: 'Fabrikam Inc' }).click(); // stores choice + reloads
+  await page.locator('.cl-portfolio tbody tr', { hasText: 'Fabrikam Inc' }).click(); // stores choice + reloads
   await expect(page.locator('.hdr-client')).toHaveText('Fabrikam Inc');
   const switcher = page.getByLabel('Client tenant');
   await expect(switcher).toHaveValue(tenantB.id);
@@ -104,7 +104,7 @@ test('a Viewer with one assigned client gets no switcher and no roster', async (
     },
   });
   await page.goto('/#/clients');
-  await expect(page.locator('.rollup-card')).toHaveCount(1);
+  await expect(page.locator('.cl-portfolio tbody tr')).toHaveCount(1);
   await expect(page.getByText('Client roster')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Add client/ })).toHaveCount(0);
   await expect(page.getByLabel('Client tenant')).toHaveCount(0);

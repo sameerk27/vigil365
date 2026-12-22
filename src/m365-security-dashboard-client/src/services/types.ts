@@ -54,7 +54,9 @@ export type ServiceHealthData = {
 };
 
 export type LicenseSku = { name: string; consumed: number; purchased: number; available: number };
-export type LicenseData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; skus: LicenseSku[]; totalPurchased: number; totalConsumed: number };
+export type LicenseData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; skus: LicenseSku[]; totalPurchased: number; totalConsumed: number;
+  /** Free and trial grants, kept out of the totals. */
+  freeSkus?: { name: string; consumed: number }[] };
 
 export type InactiveUser = { upn: string; name?: string; lastSignIn?: string; hasLicense: boolean; daysSince: number };
 export type InactiveUsersData = { configured: boolean; error?: string; partial?: boolean; notes?: string[]; inactive90Count: number; neverSignedInCount: number; totalUsers: number; inactive90: InactiveUser[]; neverSignedIn: InactiveUser[] };
@@ -200,6 +202,7 @@ export interface TriggeredAlert {
   status: "new" | "acknowledged" | "snoozed" | "auto_resolved" | "resolved";
   acknowledgedAt?: string;
   acknowledgedBy?: string;
+  resolvedAt?: string | null;
   snoozedUntil?: string;
   snoozedBy?: string;
   belowThresholdStreakCount?: number;

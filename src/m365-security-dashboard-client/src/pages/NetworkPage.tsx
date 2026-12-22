@@ -1,13 +1,12 @@
 import React, { useState, useMemo } from "react";
-import { Activity, LogIn, XCircle, Globe, AlertCircle, ExternalLink, BarChart2, Search } from "lucide-react";
+import { Activity, LogIn, ExternalLink, BarChart2, Search } from "lucide-react";
 import { ServiceHealthData, SignInLocationsData, SignInEntry } from "../services/types";
-import { fmtDate, relTime, fmtShort, countryFlag, fmtFullTime } from "../services/utils";
-import { DetailModal, DetailField, KpiTile, Card, Badge, EmptyState, StatusDot, SectHdr, MiniBarChart, rowActivation, ExportDropdown, SortTh} from "../components/SharedComponents";
-import { M365_SVCS, matchSvcIssue } from "./ServiceHealthPage";
+import { fmtDate, relTime, countryFlag, fmtFullTime } from "../services/utils";
+import { DetailModal, DetailField, KpiTile, Card, Badge, EmptyState, rowActivation, ExportDropdown, SortTh} from "../components/SharedComponents";
+import { ServiceHealthGrid } from "../components/ServiceHealthGrid";
 
 export function NetworkPage({ serviceHealth, signInLocations }: { serviceHealth: ServiceHealthData|null; signInLocations: SignInLocationsData|null }) {
   const [selectedSignIn, setSelectedSignIn] = useState<SignInEntry|null>(null);
-  const svcIssues = serviceHealth?.total??0;
   const [signInSearch, setSignInSearch] = useState("");
   const [signInResult, setSignInResult] = useState("");
   const [signInSort, setSignInSort] = useState<"user"|"when">("when");
@@ -28,27 +27,24 @@ export function NetworkPage({ serviceHealth, signInLocations }: { serviceHealth:
         : new Date(a.created ?? 0).getTime() - new Date(b.created ?? 0).getTime()));
   }, [signInLocations, signInSearch, signInResult, signInSort, signInDir]);
 
-  // top apps by sign-in count
-  const topApps = useMemo(()=>{
-    if (!signInLocations?.recent.length) return [];
-    const counts: Record<string,{ total: number; failures: number; fullApp: string }> = {};
-    signInLocations.recent.forEach(s=>{
-      if (s.app) {
-        const key = s.app.replace("Microsoft ","").slice(0,22);
-        if (!counts[key]) counts[key] = { total: 0, failures: 0, fullApp: s.app };
-        counts[key].total += 1;
-        if (!s.success) counts[key].failures += 1;
-      }
-    });
-    return Object.entries(counts).sort((a,b)=>b[1].total-a[1].total).slice(0,6).map(([app,data])=>({ label:app, value:data.total, failures:data.failures, fullApp:data.fullApp, color:"var(--color-primary)" }));
-  },[signInLocations]);
+  const apps = useMemo(() => {
+    const byApp = new Map<string, { app: string; total: number; failed: number; last: string }>();
+    for (const s of signInLocations?.recent ?? []) {
+      const app = s.app || "App not named";
+      const row = byApp.get(app) ?? { app, total: 0, failed: 0, last: "" };
+      row.total += 1;
+      if (!s.success) row.failed += 1;
+      if ((s.created ?? "") > row.last) row.last = s.created!;
+      byApp.set(app, row);
+    }
+    return [...byApp.values()].sort((a, b) => b.failed - a.failed || b.total - a.total || a.app.localeCompare(b.app));
+  }, [signInLocations]);
 
-  // per-service status from health data
-  const svcStatus = M365_SVCS.map(svc=>{
-    const matchingIssues = serviceHealth?.issues.filter(i=>matchSvcIssue(svc, i.title)) || [];
-    const issue = matchingIssues[0];
-    return { name:svc, issue, status:issue?"Advisory":"Operational" };
-  });
+  const ready = !!signInLocations?.configured && !signInLocations.error;
+  const kpi = (n?: number) => (ready ? n ?? 0 : "—");
+  const recentCount = signInLocations?.recent?.length ?? 0;
+  const noSignIns = !signInLocations ? "Sign-ins haven't loaded. Refresh to try again."
+    : signInLocations.error ?? (signInLocations.configured ? "No recent sign-ins." : "Connect Microsoft Graph in Setup to see sign-ins.");
 
   return (
     <div className="page">
@@ -69,76 +65,52 @@ export function NetworkPage({ serviceHealth, signInLocations }: { serviceHealth:
         </DetailModal>
       )}
       <div className="kpi-row kpi-row-4">
-        <KpiTile icon={<Activity size={18}/>} label="M365 SERVICE STATUS"
-          value={svcIssues===0?"All Operational":`${svcIssues} Issue${svcIssues>1?"s":""}`}
-          sub={svcIssues===0?"No active advisories":"Check advisories below"}
-          tone={svcIssues===0?"good":svcIssues<=2?"warning":"error"}/>
-        <KpiTile icon={<LogIn size={18}/>} label="SIGN-IN EVENTS" value={signInLocations?.total??"—"}
-          sub="Last 100 sign-ins tracked" tone="neutral"/>
-        <KpiTile icon={<XCircle size={18}/>} label="SIGN-IN FAILURES" value={signInLocations?.failures??"—"}
-          sub="Auth failures in period" tone={(signInLocations?.failures??0)>10?"error":(signInLocations?.failures??0)>3?"warning":"good"}/>
-        <KpiTile icon={<Globe size={18}/>} label="COUNTRIES" value={signInLocations?.countries??"—"}
-          sub="Sign-in origin countries" tone={(signInLocations?.countries??0)>3?"warning":"good"}/>
+        <KpiTile label="Recent sign-ins" value={kpi(signInLocations?.total)} sub="latest 100 at most"/>
+        <KpiTile label="Succeeded" value={ready ? signInLocations.total - signInLocations.failures : "—"} sub="of those sign-ins"/>
+        <KpiTile label="Failed" value={kpi(signInLocations?.failures)} sub="of those sign-ins"
+          tone={!ready ? "neutral" : signInLocations.failures > 10 ? "error" : signInLocations.failures > 3 ? "warning" : "good"}/>
+        <KpiTile label="Open service issues" value={serviceHealth ? serviceHealth.total : "—"} sub="reported by Microsoft"
+          tone={!serviceHealth ? "neutral" : serviceHealth.total ? "warning" : "good"}/>
       </div>
 
-      <div className="two-col">
-        <Card title="M365 Service Endpoint Status"
-          badge={svcIssues>0?<Badge label={`${svcIssues} advisory`} tone="warning"/>:<Badge label="All operational" tone="good"/>}>
-          <div className="svc-grid">
-            {svcStatus.map(s=>(
-              <div key={s.name} className="svc-item">
-                <StatusDot status={s.issue?"warning":"good"}/>
-                <span className="svc-name">{s.name}</span>
-                <Badge label={s.status} tone={s.issue?"warning":"good"}/>
-              </div>
-            ))}
-          </div>
-          {svcIssues>0&&(
-            <div data-inline-style="inline-f2fecb34dc">
-              <SectHdr>ACTIVE ADVISORIES</SectHdr>
-              {serviceHealth!.issues.map((iss,i)=>(
-                <div key={i} className="al-item al-item-noclick" data-inline-style="inline-c98a9f1869">
-                  <AlertCircle size={13} color="var(--status-warn-icon)"/>
-                  <div className="al-body">
-                    <div className="al-title">{iss.title}</div>
-                    {iss.description&&<div className="al-desc">{iss.description}</div>}
-                  </div>
-                  <div data-inline-style="inline-658148c038">
-                    <Badge label={iss.severity} tone={iss.severity==="High"||iss.severity==="Critical"?"error":"warning"}/>
-                    <span className="al-date">{fmtShort(iss.detectedAt)}</span>
-                    {iss.portalUrl&&<a href={iss.portalUrl} target="_blank" rel="noopener noreferrer" className="portal-link" onClick={e=>e.stopPropagation()}><ExternalLink size={11}/> Portal</a>}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
+      <Card title="Sign-ins by app"
+        badge={ready && recentCount > 0 ? <Badge label={`from the latest ${recentCount} sign-ins`} tone="neutral"/> : undefined}
+        action={apps.length > 0 ? <ExportDropdown header filename="sign-ins-by-app.csv"
+          rows={apps.map(a => ({ App:a.app, "Sign-ins":a.total, Failed:a.failed, "Last sign-in":a.last }))}/> : undefined}>
+        <p className="rec-intro">
+          This shows whether people can sign in, not network speed: Vigil365 does not test Microsoft's endpoints from your network.
+          To test a site's connection, run{" "}
+          <a className="tbl-link" href="https://connectivity.office.com" target="_blank" rel="noopener noreferrer">Microsoft's connectivity test <ExternalLink size={12} aria-hidden="true"/></a> there.
+        </p>
+        {apps.length === 0
+          ? <EmptyState icon={<BarChart2 size={28}/>} message={noSignIns}/>
+          : <div className="tbl-wrap">
+              <table className="data-tbl" aria-label="Sign-ins by app">
+                <thead><tr><th scope="col">App</th><th scope="col">Sign-ins</th><th scope="col">Failed</th><th scope="col">Status</th><th scope="col">Last sign-in</th></tr></thead>
+                <tbody>
+                  {apps.map(a => (
+                    <tr key={a.app}>
+                      <td><span className="al-title">{a.app}</span></td>
+                      <td>{a.total}</td>
+                      <td>{a.failed}</td>
+                      <td><Badge label={!a.failed ? "No failures" : a.failed === a.total ? "All failed" : "Some failed"} tone={!a.failed ? "good" : a.failed === a.total ? "error" : "warning"}/></td>
+                      <td className="al-date" title={fmtFullTime(a.last)}>{relTime(a.last) || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>}
+      </Card>
 
-        <Card title="Top Apps Accessed" badge={<Badge label="From sign-in log" tone="neutral"/>}>
-          {topApps.length===0
-            ? <EmptyState icon={<BarChart2 size={28}/>} message="No sign-in data available"/>
-            : <>
-                <MiniBarChart items={topApps}/>
-                <div className="tbl-wrap" data-inline-style="inline-f2fecb34dc">
-                  <table className="data-tbl">
-                    <thead><tr><th scope="col">Application</th><th scope="col">Sign-in Events</th><th scope="col">Status</th></tr></thead>
-                    <tbody>
-                      {topApps.map((a,i)=>(
-                        <tr key={i}>
-                          <td><div className="al-title" title={(a as any).fullApp}>{a.label}</div></td>
-                          <td data-inline-style="inline-3d9df89ef8">{a.value}</td>
-                          <td><Badge label={(a as any).failures > 0 ? `${(a as any).failures} errors` : "Reachable"} tone={(a as any).failures > 0 ? "warning" : "good"}/></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-          }
-        </Card>
-      </div>
+      <div className="ov-more-hdr"><span>More detail</span></div>
 
-      <Card title="Recent Sign-in Activity" badge={<Badge label={`${shownSignIns.length} of ${signInLocations?.recent.length??0} events`} tone="neutral"/>}
+      <Card title="Service status" action={<a className="tbl-link" href="#/servicehealth">See the open issues</a>}>
+        {serviceHealth
+          ? <ServiceHealthGrid issues={serviceHealth.issues}/>
+          : <EmptyState icon={<Activity size={28}/>} message="Service health hasn't loaded, so the current status is unknown. Refresh to try again."/>}
+      </Card>
+
+      <Card title="Recent sign-ins" badge={<Badge label={`${shownSignIns.length} of the latest ${recentCount}`} tone="neutral"/>}
         action={
           <div className="copilot-filters">
             <label className="search-box">
@@ -150,12 +122,12 @@ export function NetworkPage({ serviceHealth, signInLocations }: { serviceHealth:
               <option value="success">Success</option>
               <option value="failed">Failed</option>
             </select>
-            <ExportDropdown filename="sign-in-activity.csv" scopeTotal={signInLocations?.recent.length}
+            <ExportDropdown filename="sign-in-activity.csv" scopeTotal={signInLocations?.total}
               rows={shownSignIns.map(s => ({ User:s.upn??"", App:s.app??"", City:s.city??"", Country:s.country??"", Time:s.created??"", Result:s.success?"Success":"Failed" }))}/>
           </div>
         }>
-        {!signInLocations?.configured||signInLocations.recent.length===0
-          ? <EmptyState icon={<LogIn size={28}/>} message="No recent sign-in data"/>
+        {recentCount===0
+          ? <EmptyState icon={<LogIn size={28}/>} message={noSignIns}/>
           : shownSignIns.length===0
           ? <EmptyState icon={<LogIn size={28}/>} message="No sign-ins match these filters. Clear the search or choose All results."/>
           : <div className="tbl-wrap">

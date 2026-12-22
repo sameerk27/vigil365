@@ -1,11 +1,11 @@
 import React, { useState, useCallback, useEffect, useMemo } from "react";
-import { CheckCircle, AlertCircle } from "lucide-react";
+import { Search } from "lucide-react";
 import { AppRole, Tone } from "../services/types";
 import { apiBase, apiFetch, useAuth, isMspMode } from "../services/api";
 import { showInstallToast } from "../services/toast";
 import { confirmAction } from "../services/confirm";
-import { Card, Badge, EmptyState, LoadingSkeleton, InlineError, ExportDropdown } from "../components/SharedComponents";
-import { relTime, fmtDate } from "../services/utils";
+import { Card, Badge, EmptyState, LoadingSkeleton, InlineError, ExportDropdown, KpiTile, SortTh } from "../components/SharedComponents";
+import { relTime, fmtDate, matchesQuery } from "../services/utils";
 import { TenantAssignmentPicker } from "../components/TenantAssignmentPicker";
 import { ApiTokensCard } from "../components/ApiTokensCard";
 import { tenantApi, type ClientTenant } from "../services/tenants";
@@ -41,17 +41,39 @@ interface VerifyResult {
   firstBrokenId?: number;
 }
 
+type UserSort = "name" | "email" | "role" | "seen";
+const ROLE_ORDER: Record<string, number> = { Admin: 0, Analyst: 1, Viewer: 2 };
+/** The API returns at most this many log entries, newest first. */
+const AUDIT_CAP = 200;
+/** An invited user who hasn't signed in has the earliest possible date as "last seen". */
+const neverSeen = (u: ManagedUser) => new Date(u.lastSeenAt).getFullYear() <= 1;
+
 export function UserManagementPage() {
   const { email: myEmail } = useAuth();
   const [users, setUsers] = useState<ManagedUser[] | null>(null);
   const [userSearch, setUserSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("");
+  const [userSort, setUserSort] = useState<UserSort>("name");
+  const [userDir, setUserDir] = useState<"asc" | "desc">("asc");
+  const onUserSort = (col: UserSort) => {
+    if (col === userSort) setUserDir(d => d === "asc" ? "desc" : "asc");
+    else { setUserSort(col); setUserDir(col === "seen" ? "desc" : "asc"); }
+  };
+  const [tokenCount, setTokenCount] = useState<number | null>(null);
+  const [auditSearch, setAuditSearch] = useState("");
   const shownUsers = useMemo(() => {
-    const q = userSearch.trim().toLowerCase();
+    const dir = userDir === "asc" ? 1 : -1;
+    const name = (u: ManagedUser) => u.displayName || u.email;
     return (users ?? []).filter(u => (!roleFilter || u.role === roleFilter)
-      && (!q || [u.email, u.displayName ?? ""].some(v => v.toLowerCase().includes(q))));
-  }, [users, userSearch, roleFilter]);
+      && matchesQuery(userSearch, u.email, u.displayName))
+      .sort((a, b) => dir * (userSort === "role" ? ROLE_ORDER[a.role] - ROLE_ORDER[b.role]
+        : userSort === "email" ? a.email.localeCompare(b.email)
+        : userSort === "seen" ? new Date(a.lastSeenAt).getTime() - new Date(b.lastSeenAt).getTime()
+        : name(a).localeCompare(name(b))) || a.email.localeCompare(b.email));
+  }, [users, userSearch, roleFilter, userSort, userDir]);
   const [audit, setAudit] = useState<AuditRow[] | null>(null);
+  const shownAudit = useMemo(() => (audit ?? []).filter(a =>
+    matchesQuery(auditSearch, a.actorEmail, a.action, a.targetId, a.targetType, a.details, a.tenantName, a.ipAddress)), [audit, auditSearch]);
   // A failed read is not an empty list: "No users yet" / "No activity recorded
   // yet" would tell an Admin that nobody has access, or that nothing happened.
   const [usersError, setUsersError] = useState<string | null>(null);
@@ -160,7 +182,7 @@ export function UserManagementPage() {
     } finally { setBusy(null); }
   };
 
-  const roleTone = (r: string): Tone => r === "Admin" ? "info" : r === "Analyst" ? "good" : "neutral";
+  const roleTone = (r: string): Tone => r === "Admin" ? "error" : r === "Analyst" ? "info" : "neutral";
 
   const [verify, setVerify] = useState<VerifyResult | null>(null);
   const [verifying, setVerifying] = useState(false);
@@ -209,28 +231,37 @@ export function UserManagementPage() {
     finally { setVerifying(false); }
   };
 
+  const known = usersError ? null : users;
+  const count = (role: AppRole) => (known ?? []).filter(u => u.role === role).length;
+
   return (
     <div className="page">
-      <Card title={`Users${users ? ` (${shownUsers.length === users.length ? users.length : `${shownUsers.length} of ${users.length}`})` : ""}`}
-        badge={<Badge label="Admin only" tone="info"/>}
+      <div className="kpi-row kpi-row-4">
+        <KpiTile label="App users" value={known ? known.length : "—"} sub={!known?.length ? "" : known.some(neverSeen) ? `${known.filter(neverSeen).length} not signed in yet` : undefined}/>
+        <KpiTile label="Admins" value={known ? count("Admin") : "—"} tone={known ? "error" : "neutral"}/>
+        <KpiTile label="Analysts" value={known ? count("Analyst") : "—"}/>
+        <KpiTile label="API tokens" value={tokenCount ?? "—"}/>
+      </div>
+
+      <Card title="Vigil365 users &amp; roles"
+        badge={users && shownUsers.length !== users.length ? <Badge label={`${shownUsers.length} of ${users.length} users`} tone="neutral"/> : undefined}
         action={
           <div className="copilot-filters">
-            <input className="search-input" aria-label="Search users" value={userSearch} onChange={e => setUserSearch(e.target.value)} placeholder="Name or email"/>
+            <label className="search-box">
+              <Search size={14} aria-hidden="true"/>
+              <input className="search-input" aria-label="Search users" value={userSearch} onChange={e => setUserSearch(e.target.value)} placeholder="Name or email"/>
+            </label>
             <select className="filter-sel" aria-label="Filter users by role" value={roleFilter} onChange={e => setRoleFilter(e.target.value)}>
               <option value="">All roles</option>
               <option value="Admin">Admin</option>
               <option value="Analyst">Analyst</option>
               <option value="Viewer">Viewer</option>
             </select>
-            <ExportDropdown filename="users.csv" scopeTotal={users?.length}
-              rows={shownUsers.map(u => ({ Name:u.displayName ?? "", Email:u.email, Role:u.role, LastSeen:u.lastSeenAt }))}/>
-            <button className="btn-export" onClick={() => setShowAdd(s => !s)}>{showAdd ? "Cancel" : "Add User"}</button>
+            <ExportDropdown header filename="users.csv" scopeTotal={users?.length}
+              rows={shownUsers.map(u => ({ Name:u.displayName ?? "", Email:u.email, Role:u.role, LastSeen:neverSeen(u) ? "" : u.lastSeenAt, Status:neverSeen(u) ? "Invited" : "Active" }))}/>
+            <button className="btn-apply" onClick={() => setShowAdd(s => !s)}>{showAdd ? "Cancel" : "Add user"}</button>
           </div>
         }>
-        <div data-inline-style="inline-03fbcc5593">
-          Assign roles to people who have signed in. Roles are stored in Vigil365 — no Entra ID changes needed.
-          <strong> Admin</strong> = full access · <strong>Analyst</strong> = acknowledge/snooze/resolve · <strong>Viewer</strong> = read-only.
-        </div>
         {showAdd && (
           <div data-inline-style="inline-8b64f26f16">
             <input className="form-input" type="email" placeholder="user@domain.com"
@@ -262,7 +293,13 @@ export function UserManagementPage() {
             <div className="tbl-wrap">
               <table className="data-tbl">
                 <thead>
-                  <tr><th scope="col">User</th><th scope="col">Email</th><th scope="col">Role</th>{isMspMode() && tenants.length > 1 && <th scope="col">Clients</th>}<th scope="col">Last seen</th><th scope="col">Actions</th></tr>
+                  <tr>
+                    <SortTh label="Name" col="name" sortBy={userSort} sortDir={userDir} onSort={onUserSort}/>
+                    <SortTh label="Email" col="email" sortBy={userSort} sortDir={userDir} onSort={onUserSort}/>
+                    <SortTh label="Role" col="role" sortBy={userSort} sortDir={userDir} onSort={onUserSort}/>
+                    {isMspMode() && tenants.length > 1 && <th scope="col">Clients</th>}
+                    <SortTh label="Last seen" col="seen" sortBy={userSort} sortDir={userDir} onSort={onUserSort}/>
+                    <th scope="col">Status</th><th scope="col">Actions</th></tr>
                 </thead>
                 <tbody>
                   {shownUsers.map(u => (
@@ -280,11 +317,12 @@ export function UserManagementPage() {
                             onChanged={(email, ids) => setAssignments(a => ({ ...a, [email]: ids }))} />
                         </td>
                       )}
-                      <td className="al-date" title={new Date(u.lastSeenAt).getFullYear() <= 1 ? "Never signed in" : fmtDate(u.lastSeenAt)}>{new Date(u.lastSeenAt).getFullYear() <= 1 ? "Never" : (relTime(u.lastSeenAt) || fmtDate(u.lastSeenAt))}</td>
+                      <td className="al-date" title={neverSeen(u) ? "Never signed in" : fmtDate(u.lastSeenAt)}>{neverSeen(u) ? "Never" : (relTime(u.lastSeenAt) || fmtDate(u.lastSeenAt))}</td>
+                      <td><Badge label={neverSeen(u) ? "Invited" : "Active"} tone={neverSeen(u) ? "info" : "good"}/></td>
                       <td data-inline-style="inline-a0c5370730">
                         <select
                            className="filter-sel" data-inline-style="inline-f236f28555"
-                          value={u.role} disabled={busy===u.email}
+                          aria-label={`Role for ${u.email}`} value={u.role} disabled={busy===u.email}
                           onChange={e => changeRole(u, e.target.value as AppRole)}
                         >
                           <option value="Admin">Admin</option>
@@ -294,7 +332,7 @@ export function UserManagementPage() {
                         <button className="btn-export" data-inline-style="inline-6ba117109b"
                           disabled={busy===u.email} onClick={() => sendInvite(u)}
                           title="Email this user a sign-in link (requires SMTP configured in Settings)">
-                          {new Date(u.lastSeenAt).getFullYear() <= 1 ? "Send invite" : "Resend invite"}
+                          {neverSeen(u) ? "Send invite" : "Resend invite"}
                         </button>
                         {u.email !== myEmail && (
                           <button className="btn-danger" data-inline-style="inline-6ba117109b"
@@ -308,15 +346,25 @@ export function UserManagementPage() {
             </div>
           )}
       </Card>
+      <p className="pp-muted pp-note">
+        Admins have full access, Analysts work on alerts, and Viewers can only read. Anyone in your organisation who signs in starts as a Viewer.
+        Roles belong to Vigil365 and change nothing in Entra ID.
+      </p>
 
-      <ApiTokensCard />
+      <div className="ov-more-hdr"><span>More detail</span></div>
+
+      <ApiTokensCard onActiveCount={setTokenCount} />
 
       <Card title="Activity Log"
         badge={verify
           ? <Badge label={verify.valid ? "Chain verified" : "TAMPERED"} tone={verify.valid ? "good" : "error"}/>
-          : <Badge label={audit ? `${audit.length} events` : "—"} tone="neutral"/>}
+          : <Badge label={!audit || auditError ? "—" : auditSearch ? `${shownAudit.length} of ${audit.length}` : `${audit.length >= AUDIT_CAP ? "latest " : ""}${audit.length} events`} tone="neutral"/>}
         action={
-          <div data-inline-style="inline-3633e433a1">
+          <div className="copilot-filters">
+            <label className="search-box">
+              <Search size={14} aria-hidden="true"/>
+              <input className="search-input" aria-label="Search the activity log" value={auditSearch} onChange={e => setAuditSearch(e.target.value)} placeholder="Person, action or target"/>
+            </label>
             <button className="btn-apply" data-inline-style="inline-84a31235d6"
               disabled={verifying} onClick={verifyChain}
               title="Recompute the SHA-256 hash chain over every entry to prove the log hasn't been edited or truncated">
@@ -347,6 +395,8 @@ export function UserManagementPage() {
           ? <LoadingSkeleton type="table"/>
           : audit.length === 0
           ? <EmptyState message="No activity recorded yet."/>
+          : shownAudit.length === 0
+          ? <EmptyState message={`No entries match this search.${audit.length >= AUDIT_CAP ? ` It covers the latest ${AUDIT_CAP}; export the log to look further back.` : ""}`}/>
           : (
             <div className="tbl-wrap">
               <table className="data-tbl">
@@ -354,7 +404,7 @@ export function UserManagementPage() {
                   <tr><th scope="col">When</th>{isMspMode() && <th scope="col">Client</th>}<th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Details</th><th scope="col">IP</th></tr>
                 </thead>
                 <tbody>
-                  {audit.map(a => (
+                  {shownAudit.map(a => (
                     <tr key={a.id}>
                       <td className="al-date" title={fmtDate(a.timestamp)}>{relTime(a.timestamp) || fmtDate(a.timestamp)}</td>
                       {isMspMode() && <td className="al-date">{a.tenantName ?? "MSP"}</td>}

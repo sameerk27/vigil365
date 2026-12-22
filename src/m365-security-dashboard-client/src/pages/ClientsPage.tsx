@@ -3,11 +3,10 @@ import { Building2, Plus, Plug, Link as LinkIcon, PlayCircle, Power, Trash2, Shi
 import { useAuth, getSelectedTenantId, setSelectedTenantId } from "../services/api";
 import { showToast } from "../services/toast";
 import { confirmAction } from "../services/confirm";
-import { Card, Badge, EmptyState, LoadingSkeleton, StatBox, CopyButton, InlineError } from "../components/SharedComponents";
+import { Card, Badge, EmptyState, LoadingSkeleton, KpiTile, ExportDropdown, rowActivation, CopyButton, InlineError } from "../components/SharedComponents";
 import { fmtDate, relTime } from "../services/utils";
 import { ClientAlertQueue } from "../components/ClientAlertQueue";
 import { tenantApi, setupApi, collectionTone, type ClientTenant, type TenantRollupRow, type MspAppStatus } from "../services/tenants";
-import type { Tone } from "../services/types";
 
 /**
  * Clients: the MSP roster and cross-tenant rollup, plus onboarding.
@@ -45,7 +44,23 @@ export function ClientsPage() {
   const totals = useMemo(() => sorted?.reduce((acc, r) => ({
     critical: acc.critical + r.open.critical, high: acc.high + r.open.high,
     total: acc.total + r.open.total, notConnected: acc.notConnected + (r.configured ? 0 : 1),
-  }), { critical: 0, high: 0, total: 0, notConnected: 0 }), [sorted]);
+    // "Needs attention" on the portfolio: a client we cannot collect from (not yet
+    // connected) or whose last collection left an error. A real count, not posture.
+    collectionIssues: acc.collectionIssues + ((!r.configured || !!r.lastError) ? 1 : 0),
+  }), { critical: 0, high: 0, total: 0, notConnected: 0, collectionIssues: 0 }), [sorted]);
+  const connectedCount = useMemo(() => sorted?.filter(r => r.configured).length ?? 0, [sorted]);
+  const critTenants = useMemo(() => sorted?.filter(r => r.open.critical > 0).length ?? 0, [sorted]);
+  const highTenants = useMemo(() => sorted?.filter(r => r.open.high > 0).length ?? 0, [sorted]);
+  // CSV of the portfolio (house rule: every page exports). Every field is a value
+  // the rollup API returns — no secure score or service-health column is invented.
+  const rollupCsv = useMemo(() => (sorted ?? []).map(r => ({
+    Client: r.name, Connected: r.configured ? "yes" : "no",
+    "Open critical": r.open.critical, "Open high": r.open.high, "Open medium": r.open.medium,
+    "Open low": r.open.low, "Open total": r.open.total,
+    "Unresolved critical": r.unresolvedAlerts.critical, "Unresolved high": r.unresolvedAlerts.high,
+    Collection: r.lastCollectionStatus ?? (r.configured ? "Pending" : "Not connected"),
+    "Last collected": r.lastCollectionAt ?? "",
+  })), [sorted]);
 
   const focus = (id: string) => {
     if (getSelectedTenantId() === id) return;
@@ -116,30 +131,65 @@ export function ClientsPage() {
 
   return (
     <div className="page">
-      <div className="page-intro">
-        <Building2 size={16} aria-hidden="true" />
-        <span>
-          Every client tenant Vigil365 watches, worst posture first. Pick a client to scope the rest of the dashboard to it.
-          {isAdmin && " To onboard a client: add it, then sign in as its Global Administrator to consent — Vigil365 connects and tests in one go."}
-        </span>
-      </div>
-
       {sorted === null ? <LoadingSkeleton type="kpi" />
         : rollupError ? <InlineError title="Couldn't load your clients" message={rollupError} onRetry={load} />
         : sorted.length === 0 ? (
         <EmptyState icon={<Building2 size={28} />} message={isAdmin ? "No clients yet. Add the first one below." : "No clients have been assigned to you yet. Ask an Admin."} />
       ) : (
         <>
-          <div className="kpi-row">
-            <StatBox value={sorted.length} label="Clients" />
-            <StatBox value={totals!.critical} label="Open critical" color={totals!.critical ? "var(--error)" : undefined} />
-            <StatBox value={totals!.high} label="Open high" color={totals!.high ? "var(--warning)" : undefined} />
-            <StatBox value={totals!.total} label="Open alerts, all clients" />
-            <StatBox value={totals!.notConnected} label="Not connected" color={totals!.notConnected ? "var(--warning)" : undefined} />
+          <div className="kpi-row kpi-row-4">
+            <KpiTile label="Managed tenants" value={sorted.length} sub={connectedCount === sorted.length ? undefined : `${connectedCount} connected`} />
+            <KpiTile label="Open critical, all clients" value={totals!.critical} tone={totals!.critical ? "error" : "neutral"}
+              sub={totals!.critical ? `across ${critTenants} ${critTenants === 1 ? "tenant" : "tenants"}` : "none open"} />
+            <KpiTile label="Open high, all clients" value={totals!.high} tone={totals!.high ? "warning" : "neutral"}
+              sub={totals!.high ? `across ${highTenants} ${highTenants === 1 ? "tenant" : "tenants"}` : "none open"} />
+            <KpiTile label="Collection issues" value={totals!.collectionIssues} tone={totals!.collectionIssues ? "warning" : "neutral"}
+              sub={totals!.collectionIssues ? "need attention" : undefined} />
           </div>
-          <div className="rollup-grid">
-            {sorted.map(r => <RollupCard key={r.id} row={r} selected={getSelectedTenantId() === r.id} onFocus={() => focus(r.id)} />)}
-          </div>
+          <ExportDropdown header rows={rollupCsv} filename="clients-rollup" />
+          <section className="card" aria-label="Client portfolio">
+            <div className="tbl-wrap">
+              <table className="data-tbl cl-portfolio">
+                <thead>
+                  <tr>
+                    <th scope="col">Client</th>
+                    <th scope="col">Critical / High</th>
+                    <th scope="col">Medium / Low</th>
+                    <th scope="col">Collection</th>
+                    <th scope="col">Last synced</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sorted.map(r => {
+                    const selected = getSelectedTenantId() === r.id;
+                    const secNote = r.unresolvedAlerts.critical + r.unresolvedAlerts.high > 0
+                      ? `${r.unresolvedAlerts.critical} critical · ${r.unresolvedAlerts.high} high security alerts unresolved`
+                      : "No unresolved critical/high security alerts";
+                    return (
+                      <tr key={r.id} className={`tbl-row-click${selected ? " row-selected" : ""}`}
+                        aria-current={selected ? "true" : undefined}
+                        {...rowActivation(() => focus(r.id), selected ? "Currently selected client" : `Scope the dashboard to ${r.name}`)}>
+                        <td>
+                          <strong>{r.name}</strong>
+                          {r.lastError && <div className="al-date client-error" title={r.lastError}>{truncate(r.lastError, 60)}</div>}
+                        </td>
+                        <td>
+                          <span className="roll-count" title={secNote}><span className={r.open.critical ? "txt-error" : undefined}>{r.open.critical}</span> / <span className={r.open.high ? "txt-high" : undefined}>{r.open.high}</span></span>
+                        </td>
+                        <td>
+                          <span className="roll-count">{r.open.medium} / {r.open.low}</span>
+                        </td>
+                        <td>{collectionPill(r)}</td>
+                        <td className="al-date">{r.lastCollectionAt ? (relTime(r.lastCollectionAt) || fmtDate(r.lastCollectionAt)) : "Never"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <p className="pp-muted pp-note">Sorted with the clients that need attention first. Select a client to switch the whole console to it.</p>
+          <div className="ov-more-hdr"><span>More detail</span></div>
           <ClientAlertQueue />
         </>
       )}
@@ -148,6 +198,7 @@ export function ClientsPage() {
         <Card title="Client roster"
           badge={<Badge label={tenants ? `${tenants.filter(t => t.isActive).length} active` : "—"} tone="neutral" />}
           action={<button className="btn-apply" onClick={() => setOnboarding("new")}><Plus size={13} /> Add client</button>}>
+          <p className="rec-intro">To onboard a client, add it, then sign in as its Global Administrator to consent. Vigil365 connects and tests in one go.</p>
           {tenants === null ? <LoadingSkeleton type="table" /> : tenants.length === 0 ? <EmptyState message="No clients yet." /> : (
             <div className="tbl-wrap">
               <table className="data-tbl">
@@ -215,33 +266,6 @@ function byWorstFirst(a: TenantRollupRow, b: TenantRollupRow): number {
     || (b.open.high - a.open.high)
     || (b.open.total - a.open.total)
     || a.name.localeCompare(b.name);
-}
-
-function RollupCard({ row, selected, onFocus }: { row: TenantRollupRow; selected: boolean; onFocus: () => void }) {
-  const tone: Tone = row.health;
-  return (
-    <button className={`rollup-card tone-${tone}${selected ? " rollup-selected" : ""}`} onClick={onFocus}
-      title={selected ? "Currently selected" : `Scope the dashboard to ${row.name}`}>
-      <div className="rollup-head">
-        <span className="rollup-name">{row.name}</span>
-        <Badge label={!row.configured ? "Not connected" : row.lastCollectionStatus ?? "Pending"} tone={tone} />
-      </div>
-      <div className="rollup-sev">
-        <span className="sev sev-critical" title="Open critical">{row.open.critical}</span>
-        <span className="sev sev-high" title="Open high">{row.open.high}</span>
-        <span className="sev sev-medium" title="Open medium">{row.open.medium}</span>
-        <span className="sev sev-low" title="Open low">{row.open.low}</span>
-      </div>
-      <div className="rollup-foot al-date">
-        {row.unresolvedAlerts.critical + row.unresolvedAlerts.high > 0
-          ? `${row.unresolvedAlerts.critical} critical · ${row.unresolvedAlerts.high} high security alerts unresolved`
-          : "No unresolved critical/high security alerts"}
-        <br />
-        {row.lastCollectionAt ? `Collected ${relTime(row.lastCollectionAt) || fmtDate(row.lastCollectionAt)}` : "Never collected"}
-        {row.lastError && <span className="client-error"> · {truncate(row.lastError, 60)}</span>}
-      </div>
-    </button>
-  );
 }
 
 // ─── Onboarding dialog ────────────────────────────────────────────────────────
@@ -574,6 +598,20 @@ function MspAppStatusLine() {
       <div className="al-date">Fix: re-run Vigil365 Setup and choose MSP mode, or run <code>register-app.ps1 -MultiTenant</code> and enter the new app in Setup.</div>
     </div>
   );
+}
+
+/** How collection is going for one client. Its open alerts have their own columns, so they don't colour this pill. */
+function collectionPill(r: TenantRollupRow) {
+  if (!r.configured) return <Badge label="Not connected" tone="neutral" />;
+  switch (r.lastCollectionStatus) {
+    case null: case undefined: return <Badge label="Pending" tone="neutral" />;
+    case "Completed": return <Badge label="OK" tone="good" />;
+    case "Failed": return <Badge label="Failing" tone="error" />;
+    case "Started": return <Badge label="Collecting" tone="info" />;
+    case "Unreadable": return <Badge label="Credentials unreadable" tone="error" />;
+    case "WaitingForConsent": return <Badge label="Waiting for consent" tone="warning" />;
+    default: return <Badge label={r.lastCollectionStatus} tone="warning" />;
+  }
 }
 
 function truncate(s: string, n: number) { return s.length <= n ? s : s.slice(0, n - 1) + "…"; }

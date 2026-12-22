@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect } from "react";
-import { HelpCircle, X, ExternalLink } from "lucide-react";
+import React from "react";
+import { ExternalLink } from "lucide-react";
 import type { NavPage } from "../services/types";
 
 type HelpEntry = {
@@ -67,7 +67,7 @@ const HELP: Partial<Record<NavPage, HelpEntry>> = {
     links: [{ label: "M365 service health", url: "https://admin.microsoft.com/#/servicehealth" }],
   },
   licenses: {
-    what: "License SKU consumption, inactive users, and expiring/expired passwords.",
+    what: "Paid licences and how many seats are assigned, users who haven't signed in for 90 days, and passwords due to expire.",
   },
   copilot: {
     what: "Who holds a Microsoft 365 Copilot licence, who used it in the last 28 days and in which apps, and how many paid seats do nothing. From Microsoft's Copilot usage report, which lags a day or two.",
@@ -89,49 +89,21 @@ const HELP: Partial<Record<NavPage, HelpEntry>> = {
   },
 };
 
-export function PageHelp({ page }: { page: NavPage }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
+/** The help for one page, shown inside the header's "More options" panel. */
+export function PageHelpText({ page }: { page: NavPage }) {
   const entry = HELP[page];
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
-  }, [open]);
-
-  // Close the popover when navigating to a page that has no help entry.
-  useEffect(() => { if (!entry) setOpen(false); }, [entry]);
-
   if (!entry) return null;
-
   return (
-    <div className="page-help" ref={wrapRef}>
-      <button type="button" className="page-help-btn" aria-label={`About the ${page} page`}
-        aria-expanded={open} onClick={() => setOpen(o => !o)}>
-        <HelpCircle size={16}/>
-      </button>
-      {open && (
-        <div className="page-help-pop" role="dialog" aria-label="Page help">
-          <div className="page-help-head">
-            <span>About this page</span>
-            <button type="button" onClick={() => setOpen(false)} aria-label="Close help"><X size={13}/></button>
-          </div>
-          <p className="page-help-body">{entry.what}</p>
-          {entry.links && (
-            <div className="page-help-links">
-              {entry.links.map(l => (
-                <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer">
-                  {l.label} <ExternalLink size={11}/>
-                </a>
-              ))}
-            </div>
-          )}
+    <div className="page-help-text">
+      <h2>About this page</h2>
+      <p>{entry.what}</p>
+      {entry.links && (
+        <div className="page-help-links">
+          {entry.links.map(l => (
+            <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer">
+              {l.label} <ExternalLink size={11} aria-hidden="true"/>
+            </a>
+          ))}
         </div>
       )}
     </div>

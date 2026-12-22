@@ -64,15 +64,15 @@ describe("fmtDate / fmtShort", () => {
   it("shows the year only when it is not this year, in UTC mode", () => {
     setUtcMode(true);
     try {
-      expect(fmtDate("2020-03-05T14:07:00Z")).toBe("Mar 5, 2020, 02:07 PM");
-      expect(fmtShort("2020-03-05T14:07:00Z")).toBe("Mar 5, 2020");
-      expect(fmtDate(`${thisYear}-03-05T14:07:00Z`)).toBe("Mar 5, 02:07 PM");
-      expect(fmtShort(`${thisYear}-03-05T14:07:00Z`)).toBe("Mar 5");
+      expect(fmtDate("2020-03-05T14:07:00Z")).toBe("5 Mar 2020, 14:07");
+      expect(fmtShort("2020-03-05T14:07:00Z")).toBe("5 Mar 2020");
+      expect(fmtDate(`${thisYear}-03-05T14:07:00Z`)).toBe("5 Mar, 14:07");
+      expect(fmtShort(`${thisYear}-03-05T14:07:00Z`)).toBe("5 Mar");
     } finally { setUtcMode(false); }
   });
   it("uses the UTC day, not the local one, in UTC mode", () => {
     setUtcMode(true);
-    try { expect(fmtShort("2020-03-05T23:59:00Z")).toBe("Mar 5, 2020"); } finally { setUtcMode(false); }
+    try { expect(fmtShort("2020-03-05T23:59:00Z")).toBe("5 Mar 2020"); } finally { setUtcMode(false); }
   });
   it("renders a dash for a missing value", () => {
     expect(fmtDate(undefined)).toBe("–");

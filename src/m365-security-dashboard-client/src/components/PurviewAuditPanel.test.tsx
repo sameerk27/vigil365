@@ -2,7 +2,12 @@
 import React from "react";
 import { describe, it, expect, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import { PurviewAuditPanel } from "./PurviewAuditPanel";
+import { PurviewNotice, PurviewSchedule, usePurviewStatus } from "./PurviewAuditPanel";
+
+const PurviewAuditPanel = () => {
+  const status = usePurviewStatus();
+  return <><PurviewNotice status={status}/><PurviewSchedule status={status}/></>;
+};
 import { setEditionMode } from "../services/api";
 import { mockApi } from "../test/apiMock";
 

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useAuth, setSelectedTenantId } from "../services/api";
 import { showToast } from "../services/toast";
-import { Card, Badge, EmptyState, LoadingSkeleton, InlineError } from "./SharedComponents";
+import { Card, Badge, EmptyState, LoadingSkeleton, InlineError, SevMark } from "./SharedComponents";
 import { fmtDate, relTime } from "../services/utils";
 import { queueApi, type QueueItem } from "../services/tenants";
 import type { Tone } from "../services/types";
@@ -88,7 +88,7 @@ export function ClientAlertQueue() {
                 {shown.map(i => (
                   <tr key={i.id}>
                     <td><strong>{i.tenantName}</strong></td>
-                    <td><Badge label={i.severity} tone={sevTone(i.severity)} /></td>
+                    <td><SevMark level={i.severity} /></td>
                     <td>
                       <button className="card-link-btn" onClick={() => open(i)} title={`Open in ${i.tenantName}`}>{i.policyName}</button>
                       <div className="al-date">{i.condition}</div>
@@ -96,10 +96,10 @@ export function ClientAlertQueue() {
                     <td className="al-date" title={fmtDate(i.triggeredAt)}>{relTime(i.triggeredAt) || fmtDate(i.triggeredAt)}</td>
                     <td><Badge label={i.status} tone={i.status === "new" ? "warning" : "neutral"} /></td>
                     {canMutate && (
-                      <td className="client-actions">
+                      <td><div className="client-actions">
                         {i.status === "new" && <button className="btn-ack" disabled={busy === i.id} onClick={() => act(i, "acknowledge")}>Acknowledge</button>}
                         <button className="btn-resolve" disabled={busy === i.id} onClick={() => act(i, "resolve")}>Resolve</button>
-                      </td>
+                      </div></td>
                     )}
                   </tr>
                 ))}

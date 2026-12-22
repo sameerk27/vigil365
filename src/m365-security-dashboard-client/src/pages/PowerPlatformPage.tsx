@@ -2,9 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Search, Workflow, BellRing, ListChecks } from "lucide-react";
 import { apiBase, apiFetch, acApi, crossNavigate, isMspMode } from "../services/api";
 import { fmtDate, relTime, severityRank, sevTone, matchesQuery } from "../services/utils";
-import { Card, Badge, EmptyState, ExportDropdown, SortTh, rowActivation } from "../components/SharedComponents";
-import { StatCard } from "../components/ui";
-import { PurviewAuditPanel } from "../components/PurviewAuditPanel";
+import { Card, Badge, EmptyState, ExportDropdown, KpiTile, SortTh, SevMark, rowActivation } from "../components/SharedComponents";
+import { PurviewNotice, PurviewSchedule, usePurviewStatus } from "../components/PurviewAuditPanel";
 import type { AlertPolicy, TriggeredAlert, Tone } from "../services/types";
 
 /** The alert categories this page covers: Power Platform, and Copilot Studio agents (built in Power Platform). */
@@ -16,7 +15,7 @@ const PRODUCTS = ["Copilot agents", "Power Automate", "Power Apps", "Power Platf
 
 const OPEN = new Set(["new", "acknowledged"]);
 const statusLabel: Record<string, string> = { new: "New", acknowledged: "Acknowledged", snoozed: "Snoozed", resolved: "Resolved", auto_resolved: "Resolved (auto)" };
-const statusTone = (s: string): Tone => (s === "new" ? "error" : s === "acknowledged" ? "warning" : "neutral");
+const statusTone = (s: string): Tone => (s === "new" ? "warning" : s === "acknowledged" ? "info" : s === "resolved" ? "good" : "neutral");
 
 type AuditItem = {
   id: number; activity: string; category: string | null; source: string;
@@ -52,6 +51,7 @@ export function PowerPlatformPage({ policies, triggeredAlerts, onOpenAlert }: {
   triggeredAlerts: TriggeredAlert[];
   onOpenAlert: (id: string) => void;
 }) {
+  const purview = usePurviewStatus();
   // ── Alerts ──
   const alerts = useMemo(() => triggeredAlerts.filter(a => CATEGORIES.includes(a.category)), [triggeredAlerts]);
   const [alertSearch, setAlertSearch] = useState("");
@@ -221,17 +221,12 @@ export function PowerPlatformPage({ policies, triggeredAlerts, onOpenAlert }: {
 
   return (
     <div className="page">
-      <PurviewAuditPanel/>
-      <p className="pp-muted pp-note">
-        From Microsoft's audit log, read in the background with Vigil365's own read-only permission. Microsoft can take up to
-        24 hours to log an action, so an alert can arrive hours after the change.
-      </p>
-
-      <div className="stat-row-4">
-        <StatCard label="Open alerts" value={openAlerts.length} sub="new or acknowledged"/>
-        <StatCard label="Open, high" value={openHigh} sub={openHigh ? "look at these first" : "none"}/>
-        <StatCard label="Events in 7 days" value={weekTotal ?? "—"} sub={weekTotal === undefined ? "loading" : weekTotal === null ? "couldn't be read" : "agents, flows, apps and admin changes"}/>
-        <StatCard label="Rules on" value={enabledRules.length} sub={`of ${rules.length} Power Platform and agent rules`}/>
+      <PurviewNotice status={purview}/>
+      <div className="kpi-row kpi-row-4">
+        <KpiTile label="Open alerts" value={openAlerts.length} tone={openAlerts.length > 0 ? "warning" : "good"} sub="new or acknowledged"/>
+        <KpiTile label="Open, high" value={openHigh} tone={openHigh > 0 ? "error" : "good"} sub={openHigh ? "look at these first" : "none"}/>
+        <KpiTile label="Events in 7 days" value={weekTotal ?? "—"} sub={weekTotal === undefined ? "loading" : weekTotal === null ? "couldn't be read" : "agents, flows, apps and admin changes"}/>
+        <KpiTile label="Rules on" value={enabledRules.length} sub={`of ${rules.length} Power Platform and agent rules`}/>
       </div>
 
       <Card title="Alerts" badge={<Badge label={`${shownAlerts.length} shown`} tone="neutral"/>}
@@ -261,7 +256,7 @@ export function PowerPlatformPage({ policies, triggeredAlerts, onOpenAlert }: {
               <option value="Copilot agents">Copilot agents</option>
               <option value="Power Platform">Power Platform</option>
             </select>
-            <ExportDropdown filename="power-platform-alerts.csv"
+            <ExportDropdown header filename="power-platform-alerts.csv"
               rows={shownAlerts.map(a => ({ Severity: a.severity, Rule: a.policyName, Product: productOfCategory(a.category), Triggered: a.triggeredAt, Status: statusLabel[a.status] ?? a.status, AssignedTo: a.assignedTo ?? "", Condition: a.condition }))}/>
           </div>
         }>
@@ -285,8 +280,8 @@ export function PowerPlatformPage({ policies, triggeredAlerts, onOpenAlert }: {
               <tbody>
                 {shownAlerts.map(a => (
                   <tr key={a.id} className="tbl-row-click" {...rowActivation(() => onOpenAlert(a.id), `Open ${a.policyName} in the Alert Center`)}>
-                    <td><Badge label={a.severity} tone={sevTone(a.severity)}/></td>
-                    <td>{a.policyName}</td>
+                    <td><SevMark level={a.severity}/></td>
+                    <td className="cell-strong">{a.policyName}</td>
                     <td>{productOfCategory(a.category)}</td>
                     <td className="al-date" title={fmtDate(a.triggeredAt)}>{relTime(a.triggeredAt) || fmtDate(a.triggeredAt)}</td>
                     <td><Badge label={statusLabel[a.status] ?? a.status} tone={statusTone(a.status)}/></td>
@@ -297,11 +292,18 @@ export function PowerPlatformPage({ policies, triggeredAlerts, onOpenAlert }: {
             </table>
           </div>
         )}
-        <p className="pp-muted pp-truncated">Select an alert to acknowledge, assign or resolve it in the Alert Center.</p>
         {triggeredAlerts.length >= 500 && (
           <p className="pp-muted pp-truncated">Vigil365 loads the newest 500 alerts across every area, so older Power Platform alerts may not be counted here.</p>
         )}
       </Card>
+
+      <p className="pp-muted pp-note">
+        Select an alert to acknowledge, assign or resolve it. Alerts come from Microsoft's audit log, read in the background with Vigil365's own read-only permission. Microsoft can take up to
+        24 hours to log an action, so an alert can arrive hours after the change.
+      </p>
+      <PurviewSchedule status={purview}/>
+
+      <div className="ov-more-hdr"><span>More detail</span></div>
 
       <Card title="Activity" badge={<Badge label={events ? `${eventsTotal} in ${days} days` : eventsFailed ? "couldn't load" : "loading"} tone="neutral"/>}
         action={
@@ -412,7 +414,7 @@ export function PowerPlatformPage({ policies, triggeredAlerts, onOpenAlert }: {
                     <td>{r.name}</td>
                     <td>{productOfCategory(r.category)}</td>
                     <td className="mono-cell">{r.condition}</td>
-                    <td><Badge label={r.severity} tone={sevTone(r.severity)}/></td>
+                    <td><SevMark level={r.severity}/></td>
                     <td><Badge label={r.enabled ? "On" : "Off"} tone={r.enabled ? "good" : "neutral"}/></td>
                     <td className="al-date">{r.lastTriggered ? fmtDate(r.lastTriggered) : "Never"}{r.triggerCount ? ` · ${r.triggerCount}×` : ""}</td>
                   </tr>

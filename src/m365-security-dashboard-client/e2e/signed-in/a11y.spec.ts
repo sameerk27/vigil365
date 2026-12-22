@@ -92,6 +92,7 @@ const single = (api: Record<string, unknown> = {}) => ({ mode: 'Single' as const
 test('Alert Center queue and an open alert', async ({ page }) => {
   await signIn(page, single());
   await page.goto('/#/alertcenter');
+  await page.getByRole('tab', { name: 'Alerts' }).click();
   await expect(page.getByRole('button', { name: 'Open triggered alert Risky sign-ins spike' })).toBeVisible();
   expect(await axeViolations(page, 'main')).toBe('');
   await page.getByRole('button', { name: 'Open triggered alert Risky sign-ins spike' }).click();
@@ -123,7 +124,7 @@ test('Alert Center policies with per-client override column, and routing card', 
     'GET /api/notification-routing': { exists: true, notifyMsp: true, notifyClient: false, recipientEmail: null, teamsWebhookUrl: null, hasWebhookUrl: false, minSeverity: null, lastDigestAt: null },
   }));
   await page.goto('/#/alertcenter');
-  await page.getByRole('tab', { name: 'Policies' }).click();
+  await page.getByRole('tab', { name: 'Rules' }).click();
   await expect(page.getByText('Off for this client')).toBeVisible();
   expect(await axeViolations(page, 'main')).toBe('');
   await page.getByRole('tab', { name: 'Notifications', exact: true }).click();
@@ -167,7 +168,7 @@ test('Copilot usage notices', async ({ page }) => {
 test('Licence posture with findings and a check open', async ({ page }) => {
   await signIn(page, single({ 'GET /api/posture': postureSample() }));
   await page.goto('/#/posture');
-  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(5);
+  await expect(page.getByRole('table', { name: 'Checks' }).locator('tbody tr')).toHaveCount(5);
   expect(await axeViolations(page, 'main')).toBe('');
 
   await page.getByRole('button', { name: 'Conditional Access requires MFA for all users' }).click();
@@ -181,5 +182,42 @@ test('Power Platform alerts, activity and rules, with a permission missing', asy
   await expect(page.getByRole('button', { name: 'Open Flow uses a high-risk connector in the Alert Center' })).toBeVisible();
   await expect(page.getByText('Would alert: Flow uses a high-risk connector')).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'need one more permission' })).toBeVisible();
+  expect(await axeViolations(page, 'main')).toBe('');
+});
+
+test('M365 Health: service issues, app sign-ins and the licence inventory', async ({ page }) => {
+  await signIn(page, single({
+    'GET /api/dashboard/servicehealth': { total: 2, issues: [
+      { title: 'Exchange Online: Shared mailboxes fail to open', severity: 'High', detectedAt: '2026-10-02T08:00:00Z' },
+      { title: 'Power BI: Reports load slowly', severity: 'Medium', detectedAt: '2026-10-01T08:00:00Z' },
+    ] },
+    'GET /api/dashboard/signin-locations': { configured: true, total: 2, countries: 1, failures: 1, byCountry: [], recent: [
+      { upn: 'megan@contoso.test', app: 'Microsoft Teams', created: '2026-10-02T08:00:00Z', city: 'London', country: 'GB', success: true },
+      { upn: 'alex@contoso.test', app: 'SharePoint Online', created: '2026-10-02T07:00:00Z', city: 'London', country: 'GB', success: false },
+    ] },
+    'GET /api/dashboard/licenses': { configured: true, totalPurchased: 40, totalConsumed: 26, skus: [{ name: 'SPE_E3', purchased: 40, consumed: 26, available: 14 }], freeSkus: [{ name: 'FLOW_FREE', consumed: 3 }] },
+  }));
+  await page.goto('/#/servicehealth');
+  await expect(page.getByText('Shared mailboxes fail to open')).toBeVisible();
+  expect(await axeViolations(page, 'main')).toBe('');
+  await page.goto('/#/network');
+  await expect(page.getByRole('table', { name: 'Sign-ins by app' })).toBeVisible();
+  expect(await axeViolations(page, 'main')).toBe('');
+  await page.goto('/#/licenses');
+  await expect(page.getByRole('table', { name: 'Licence inventory' })).toBeVisible();
+  expect(await axeViolations(page, 'main')).toBe('');
+});
+
+test('Setup: checklist, connection, credentials and permissions', async ({ page }) => {
+  await signIn(page, { mode: 'Single', role: 'Admin', api: {
+    'GET /api/setup/status': { complete: false, completedCount: 1, totalCount: 2, steps: [
+      { key: 'graph', label: 'Connect Microsoft Graph', done: true, hint: '', page: 'setup' },
+      { key: 'users', label: 'Invite your team', done: false, hint: 'Add analysts and viewers.', page: 'users' }] },
+    'GET /api/setup/graph': { configured: true, tenantId: tenantA.id, clientId: tenantB.id, hasSecret: true, hasCertificate: false, authMode: 'secret' },
+    'GET /api/setup/permissions': { hasRun: true, permissions: [{ permission: 'Policy.Read.All', features: ['Conditional Access'], status: 'missing' }] },
+  } });
+  await page.goto('/#/setup');
+  await expect(page.getByText('1 of 2 complete')).toBeVisible();
+  await expect(page.getByRole('table')).toBeVisible();
   expect(await axeViolations(page, 'main')).toBe('');
 });

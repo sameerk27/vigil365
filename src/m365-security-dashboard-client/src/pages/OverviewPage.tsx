@@ -1,11 +1,15 @@
 import React, { useMemo } from "react";
-import { Shield, Lock, Monitor, Activity, ShieldAlert, Flag, TrendingUp, ChevronRight, User, Database, Bell, CheckCircle } from "lucide-react";
+import { Monitor, Activity, ShieldAlert, TrendingUp, ChevronRight, User, Database, Bell } from "lucide-react";
 import { Overview, SecureScore, IdentityData, DevicesData, ServiceHealthData, SecurityAlert, DefenderAlertsData, SecurityIncidentsData, AlertPolicy, TriggeredAlert } from "../services/types";
-import { pctTone, fmtShort, fmtService, fmtDefenderSource, relTime, fmtDate, fmtFullTime, sevClass } from "../services/utils";
+import { scoreTone, toneColor, fmtShort, fmtService, fmtDefenderSource, relTime, fmtDate, fmtFullTime, sevClass } from "../services/utils";
 import { crossNavigate } from "../services/api";
-import { Card, KpiTile, CircleGauge, LineChart, StatBox, SectHdr, Badge, EmptyState, RelativeTime, rowActivation } from "../components/SharedComponents";
+import { Card, CircleGauge, LineChart, StatBox, SectHdr, Badge, EmptyState, RelativeTime, rowActivation, ProgressBar, MiniBarChart, ExportDropdown } from "../components/SharedComponents";
 import { SetupChecklist } from "../components/SetupChecklist";
+import { ServiceHealthGrid, serviceStatuses } from "../components/ServiceHealthGrid";
 import { CollectionHealthCard } from "../components/CollectionHealthCard";
+
+// Rank for sorting alerts by severity in the Overview's "recent high-severity" table.
+const SEV_RANK: Record<string, number> = { Critical: 4, High: 3, Medium: 2, Low: 1, Informational: 0 };
 
 export function OverviewPage({ dataLoading, overview, secureScore, identity, devices, serviceHealth, alerts, defenderAlerts, securityIncidents, onAlertClick, onNavigateAlertCenter, alertPolicies, overviewTriggered, healthRefreshKey }:
   { dataLoading?:boolean; overview:Overview|null; secureScore:SecureScore|null; identity:IdentityData|null; devices:DevicesData|null; serviceHealth:ServiceHealthData|null; alerts:SecurityAlert[]; defenderAlerts:DefenderAlertsData|null; securityIncidents:SecurityIncidentsData|null; onAlertClick:(a:SecurityAlert)=>void; onNavigateAlertCenter:()=>void; alertPolicies:AlertPolicy[]; overviewTriggered:TriggeredAlert[]; healthRefreshKey:number }) {
@@ -17,20 +21,10 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
       .filter(t => t.maxScore > 0 && t.score > 0)
       .map(t => ({ date:t.date, value:+(t.score/t.maxScore*100).toFixed(1) })), [secureScore]);
 
-  const posturePct = useMemo(() => {
-    if (!overview||overview.totalActive===0) return 0;
-    return +((overview.highPriority/overview.totalActive)*100).toFixed(1);
-  }, [overview]);
-
   // Security alerts only — service-health advisories are availability noise and
   // live in their own card, never in the alert feed or counts.
   const activeAlerts = useMemo(() => alerts.filter(a => !a.isResolved && a.service !== "ServiceHealth"), [alerts]);
-  // Service Health's own list when it has loaded, so this card and that page agree.
-  const advisories = useMemo<{ title: string; severity: string; detectedAt: string }[]>(
-    () => serviceHealth?.issues?.length ? serviceHealth.issues : alerts.filter(a => !a.isResolved && a.service === "ServiceHealth"),
-    [serviceHealth, alerts]);
 
-  const mfaMissingCount = useMemo(() => activeAlerts.filter(a=>a.alertType==="MfaStatus").length, [activeAlerts]);
   const mfaPct = (identity?.mfa.total??0) > 0 ? (identity?.mfa.percentage??0) : 0;
   const mfaKnown = (identity?.mfa.total??0) > 0;
 
@@ -59,8 +53,58 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
           : (devNonCompliant === 0 ? 100 : 0))
     : 0;
 
+  // ── Board-matched top (design: project/Overview.dc.html) — all from live data ──
+  // Current open-alert counts by severity for the "Alerts by severity" bars.
+  const sevCounts = useMemo(() => {
+    const c = { Critical: 0, High: 0, Medium: 0, Low: 0 };
+    for (const a of activeAlerts) if (a.severity in c) c[a.severity as keyof typeof c]++;
+    return c;
+  }, [activeAlerts]);
+  // Alerts first detected today — the board's "▲ N today" delta.
+  const alertsToday = useMemo(() => {
+    const today = new Date().toDateString();
+    return activeAlerts.filter(a => { const d = new Date(a.detectedAt); return !isNaN(+d) && d.toDateString() === today; }).length;
+  }, [activeAlerts]);
+  const criticalUnassigned = useMemo(
+    () => activeAlerts.filter(a => a.severity === "Critical" && !a.assignedTo).length, [activeAlerts]);
+  // Top 5 open alerts, most severe then most recent, for the recent-alerts table.
+  const recentHigh = useMemo(() => [...activeAlerts]
+    .sort((a, b) => (SEV_RANK[b.severity] ?? 0) - (SEV_RANK[a.severity] ?? 0)
+      || new Date(b.detectedAt).getTime() - new Date(a.detectedAt).getTime())
+    .slice(0, 5), [activeAlerts]);
+  const openTotal = overview?.totalActive ?? activeAlerts.length;
+  // Secure Score hero gauge (r=52 → circumference ≈ 326.73; dash grows with the score).
+  const scoreOk = !!secureScore?.configured && !secureScore.error;
+  const scorePct = scoreOk ? secureScore!.percentage : 0;
+  const scoreRing = scoreOk ? toneColor(scoreTone(scorePct)) : "var(--color-faint)";
+  const GAUGE_CIRC = 2 * Math.PI * 52;
+  const scoreDash = `${((scorePct / 100) * GAUGE_CIRC).toFixed(1)} ${GAUGE_CIRC.toFixed(1)}`;
+  const scoreUpdated = scoreOk ? secureScore!.trend?.at(-1)?.date : undefined;
+  // Points gained or lost since the newest reading that is at least a week old.
+  // Null when no reading goes back that far: a shorter gap is not "this week".
+  const scoreWeek = useMemo(() => {
+    const t = (secureScore?.trend ?? []).filter(p => p.maxScore > 0 && p.score > 0);
+    const last = t.at(-1);
+    if (!last) return null;
+    const cut = new Date(last.date).getTime() - 7 * 864e5;
+    const before = t.filter(p => new Date(p.date).getTime() <= cut).at(-1);
+    return before ? Math.round(last.score - before.score) : null;
+  }, [secureScore]);
+  const services = useMemo(() => serviceStatuses(serviceHealth?.issues ?? []), [serviceHealth]);
+  const healthyServices = services.filter(s => s.status === "No open issue").length;
+  const summaryRows = [
+    { Measure: "Secure Score", Value: scoreOk ? `${scorePct}%` : "Not available" },
+    { Measure: "Open alerts", Value: String(openTotal) },
+    ...Object.entries(sevCounts).map(([sev, n]) => ({ Measure: `${sev} alerts`, Value: String(n) })),
+    { Measure: "MFA coverage", Value: mfaKnown ? `${mfaPct}%` : "Not available" },
+    { Measure: "Devices compliant", Value: devices && !devTotalUnknown ? `${devComplPct}%` : "Not available" },
+    ...(serviceHealth ? services.map(s => ({ Measure: `Service: ${s.name}`, Value: s.status })) : []),
+    { Measure: "Last collected", Value: overview?.lastRun?.completedAt ?? "Never" },
+  ];
+
   return (
     <div className="page">
+      <ExportDropdown header rows={summaryRows} filename="overview.csv"/>
       <SetupChecklist refreshKey={healthRefreshKey}/>
       {(() => {
         // Branch on the run's status, not just completedAt — an in-progress or
@@ -73,9 +117,10 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
         const stale = ageMin != null && ageMin > 45; // > ~3 collection cycles
         const failed = lr?.sourceFailures ?? 0;
         const ok = !!completed && !stale && failed === 0;
-        const tone: "good" | "warn" | "neutral" = runFailed ? "warn" : !completed ? "neutral" : ok ? "good" : "warn";
+        // All well: the header already says when data was last collected.
+        if (ok) return null;
+        const tone: "warn" | "neutral" = runFailed || completed ? "warn" : "neutral";
         const c = {
-          good:    { bg: "var(--status-good-bg)",  bd: "var(--status-good-border)",  fg: "var(--status-good-text)",  dot: "var(--status-good-icon)" },
           warn:    { bg: "var(--status-warn-bg)",  bd: "var(--status-warn-border)",  fg: "var(--status-warn-text)",  dot: "var(--status-warn-icon)" },
           neutral: { bg: "var(--color-raised)",    bd: "var(--color-border)",        fg: "var(--color-muted)",       dot: "var(--color-faint)" },
         }[tone];
@@ -108,60 +153,136 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
           </div>
         );
       })()}
-      <div className="kpi-row">
-        <KpiTile icon={<Shield size={18}/>} label="SECURE SCORE" help="Microsoft Secure Score — your tenant's security configuration posture as a percentage of achievable points. Click to open Compliance."
-          value={secureScore?.configured&&!secureScore.error?`${secureScore.percentage}%`:"—"}
-          sub={secureScore?.configured&&!secureScore.error?`${Math.round(secureScore.currentScore)} / ${Math.round(secureScore.maxScore)} pts`:(secureScore?.error?"Couldn't load this cycle — retry":unloadedSub)}
-          needsPerm={!!secureScore && (!secureScore.configured || !!secureScore.error)}
-          tone={secureScore?.configured&&!secureScore.error?pctTone(secureScore.percentage):"neutral"}
-          onClick={() => crossNavigate({ page: "compliance" })}/>
-        <KpiTile icon={<Lock size={18}/>} label="MFA COVERAGE" help="Share of enabled users registered for multi-factor authentication. Target ≥95%. Click to open Identity filtered to MFA."
-          value={mfaKnown ? `${mfaPct}%` : mfaMissingCount > 0 ? `${mfaMissingCount}` : identity?.configured ? "—" : "—"}
-          sub={mfaKnown ? `${identity!.mfa.registered}/${identity!.mfa.total} users` : mfaMissingCount > 0 ? `users missing MFA` : identity?.configured ? "Needs Reports.Read.All" : unloadedSub}
-          needsPerm={!!identity && identity.configured && !mfaKnown && mfaMissingCount === 0}
-          tone={mfaKnown ? pctTone(mfaPct,95,80) : mfaMissingCount > 0 ? "error" : "neutral"}
-          onClick={() => crossNavigate({ page: "identity", search: "mfa" })}/>
-        <KpiTile icon={<Monitor size={18}/>} label="DEVICE COMPLIANCE" help="Devices failing one or more Intune compliance policies (encryption, OS version, PIN…). Click to open Devices."
-          value={devices ? (devNonCompliant===0 && devEffectiveTotal===0 ? "—" : devNonCompliant===0 ? "All OK" : `${devNonCompliant} issues`) : "—"}
-          sub={devices ? (devTotalUnknown ? `${devNonCompliant} non-compliant · device total not read` : devEffectiveTotal>0 ? `${Math.max(0,devEffectiveTotal-devNonCompliant)}/${devEffectiveTotal} compliant` : `${devNonCompliant} non-compliant`) : unloadedSub}
-          tone={devNonCompliant===0?"good":devNonCompliant<=3?"warning":"error"}
-          onClick={() => crossNavigate({ page: "devices" })}/>
-        <KpiTile icon={<Activity size={18}/>} label="POSTURE RISK" help="Share of open security alerts that are high or critical severity — a quick read on how serious the current queue is. Click for Trends."
-          value={<span className={posturePct>10?"txt-critical":undefined}>{posturePct}%</span>}
-          sub={`${overview?.highPriority??0} high / ${overview?.totalActive??0} active`}
-          tone={posturePct===0?"neutral":posturePct<=10?"good":posturePct<=25?"warning":"error"}
-          onClick={() => crossNavigate({ page: "trends" })}/>
-        <KpiTile icon={<ShieldAlert size={18}/>} label="DEFENDER ALERTS" help="Active, unresolved alerts from Microsoft Defender XDR across all products. Click to open the Alert Center."
-          value={defenderAlerts?.configured && !defenderAlerts.error ? `${defenderAlerts.total}` : "—"}
-          sub={defenderAlerts?.configured && !defenderAlerts.error
-            ? `${defenderAlerts.bySeverity?.["high"]??0} high / ${defenderAlerts.bySeverity?.["critical"]??0} critical`
-            : defenderAlerts?.error ? "Needs SecurityAlert.Read.All" : unloadedSub}
-          needsPerm={!!defenderAlerts?.error}
-          tone={!defenderAlerts?.configured||defenderAlerts.error?"neutral":(defenderAlerts.bySeverity?.["critical"]??0)>0?"error":(defenderAlerts.bySeverity?.["high"]??0)>0?"warning":"good"}
-          onClick={onNavigateAlertCenter}/>
-        <KpiTile icon={<Flag size={18}/>} label="INCIDENTS" help="Active Defender XDR incidents — correlated groups of related alerts. Click to open the Alert Queue."
-          value={securityIncidents?.configured && !securityIncidents.error ? `${securityIncidents.total}` : "—"}
-          sub={securityIncidents?.configured && !securityIncidents.error
-            ? `${securityIncidents.bySeverity?.["high"]??0} high / ${securityIncidents.bySeverity?.["critical"]??0} critical`
-            : securityIncidents?.error ? "Needs SecurityIncident.Read.All" : unloadedSub}
-          needsPerm={!!securityIncidents?.error}
-          tone={!securityIncidents?.configured||securityIncidents.error?"neutral":(securityIncidents.bySeverity?.["critical"]??0)>0?"error":(securityIncidents.bySeverity?.["high"]??0)>0?"warning":"good"}
-          onClick={() => crossNavigate({ page: "incidents" })}/>
+      {/* ── Board top (project/Overview.dc.html): Secure Score hero + 4 KPIs ── */}
+      <div className="ov-hero-row">
+        <button type="button" className="card ov-score" onClick={() => crossNavigate({ page: "compliance" })}
+          title="Microsoft Secure Score — click to open Compliance">
+          <div className="ov-gauge">
+            <svg viewBox="0 0 120 120" width="112" height="112" aria-hidden="true">
+              <circle cx="60" cy="60" r="52" fill="none" stroke="var(--color-border)" strokeWidth="12"/>
+              {scoreOk && <circle cx="60" cy="60" r="52" fill="none" stroke={scoreRing} strokeWidth="12"
+                strokeLinecap="round" strokeDasharray={scoreDash} transform="rotate(-90 60 60)"/>}
+            </svg>
+            <div className="ov-gauge-overlay">
+              <span className="ov-gauge-pct">{scoreOk ? `${scorePct}%` : "—"}</span>
+              {scoreOk && <span className="ov-gauge-pts">{Math.round(secureScore!.currentScore)} / {Math.round(secureScore!.maxScore)}</span>}
+            </div>
+          </div>
+          <div className="ov-score-text">
+            <div className="kpi-l">Microsoft Secure Score</div>
+            <div className="ov-score-desc">{scoreOk
+              ? <>{scoreWeek == null ? "Configuration posture across the tenant."
+                  : scoreWeek === 0 ? "No change this week."
+                  : `${scoreWeek > 0 ? "Up" : "Down"} ${Math.abs(scoreWeek)} point${Math.abs(scoreWeek) === 1 ? "" : "s"} this week.`}
+                  {scoreUpdated && <><br/>Updated {fmtShort(scoreUpdated)}.</>}</>
+              : secureScore?.error ? "Couldn't load this cycle — retry the refresh."
+              : dataLoading ? "Loading Secure Score…"
+              : "Run a collection to populate Secure Score."}</div>
+          </div>
+        </button>
+        <div className="ov-kpis">
+          <button type="button" className="card ov-kpi" onClick={() => crossNavigate({ page: "incidents" })}
+            title="Open security alerts — click to open the alert queue">
+            <div className="kpi-l">Open alerts</div>
+            <div className="ov-kpi-v">{openTotal}</div>
+            <div className={`ov-kpi-delta${alertsToday > 0 ? " is-up" : ""}`}>{alertsToday > 0 ? `▲ ${alertsToday} today` : "No new today"}</div>
+          </button>
+          <button type="button" className="card ov-kpi" onClick={() => crossNavigate({ page: "incidents", search: "critical" })}
+            title="Critical open alerts — click to open the alert queue">
+            <div className="kpi-l">Critical</div>
+            <div className="ov-kpi-v ov-kpi-v-crit">{sevCounts.Critical}</div>
+            <div className="ov-kpi-delta">{sevCounts.Critical === 0 ? "none open" : criticalUnassigned > 0 ? `${criticalUnassigned} unassigned` : "all assigned"}</div>
+          </button>
+          <button type="button" className="card ov-kpi" onClick={() => crossNavigate({ page: "identity", search: "mfa" })}
+            title="MFA coverage — click to open Identity">
+            <div className="kpi-l">MFA coverage</div>
+            <div className="ov-kpi-v">{mfaKnown ? `${mfaPct}%` : "—"}</div>
+            {mfaKnown
+              ? <ProgressBar pct={mfaPct}/>
+              : <div className="ov-kpi-delta">{identity?.configured ? "needs Reports.Read.All" : "no data yet"}</div>}
+          </button>
+          <button type="button" className="card ov-kpi" onClick={() => crossNavigate({ page: "devices" })}
+            title="Device compliance — click to open Devices">
+            <div className="kpi-l">Devices compliant</div>
+            <div className="ov-kpi-v">{devices && !devTotalUnknown ? `${devComplPct}%` : "—"}</div>
+            {devices && !devTotalUnknown
+              ? <ProgressBar pct={devComplPct}/>
+              : <div className="ov-kpi-delta">{devTotalUnknown ? "device total not read" : "no data yet"}</div>}
+          </button>
+        </div>
       </div>
 
-      <div className="mid-row">
+      {/* Board row 2: Alerts by severity + Service health (real advisories). */}
+      <div className="ov-split-2">
+        <Card title="Alerts by severity"
+          action={<button className="ov-link" onClick={() => crossNavigate({ page: "incidents" })}>View queue →</button>}>
+          {activeAlerts.length > 0
+            ? <MiniBarChart items={[
+                { label: "Critical", value: sevCounts.Critical, color: "var(--sev-critical)" },
+                { label: "High", value: sevCounts.High, color: "var(--sev-high)" },
+                { label: "Medium", value: sevCounts.Medium, color: "var(--sev-medium)" },
+                { label: "Low", value: sevCounts.Low, color: "var(--sev-low)" },
+              ]}/>
+            : <EmptyState message="No open alerts"/>}
+        </Card>
+        <Card title="Service health"
+          badge={serviceHealth
+            ? <Badge label={`${healthyServices} of ${services.length} healthy`} tone={healthyServices === services.length ? "good" : "warning"}/>
+            : <Badge label="No data" tone="neutral"/>}
+          action={<button className="ov-link" onClick={() => crossNavigate({ page: "servicehealth" })}>Details →</button>}>
+          {serviceHealth
+            ? <ServiceHealthGrid issues={serviceHealth.issues ?? []}/>
+            : <EmptyState message={dataLoading ? "Loading service health…" : collectionDone ? "Couldn't load service health this cycle. Refresh to try again." : "Run a collection to load service health"}/>}
+        </Card>
+      </div>
+
+      {/* Board row 3: Recent high-severity alerts + Collection health. */}
+      <div className="ov-split-3">
+        <div className="card ov-recent">
+          <div className="card-head">
+            <h2 className="card-title">Recent high-severity alerts</h2>
+            <div className="card-head-right">
+              <button className="ov-link" onClick={() => crossNavigate({ page: "incidents" })}>All {openTotal} →</button>
+            </div>
+          </div>
+          {recentHigh.length > 0 ? (
+            <table className="ov-rt">
+              <thead>
+                <tr><th className="ov-rt-th ov-rt-sev">Sev</th><th className="ov-rt-th">Alert</th><th className="ov-rt-th">User</th><th className="ov-rt-th">When</th></tr>
+              </thead>
+              <tbody>
+                {recentHigh.map(a => (
+                  <tr key={a.id} className="ov-rt-row al-clickable" {...rowActivation(() => onAlertClick(a), `Open alert: ${a.title}`)}>
+                    <td className="ov-rt-td"><span className={sevClass(a.severity)}/></td>
+                    <td className="ov-rt-td ov-rt-title">{a.title}</td>
+                    <td className="ov-rt-td ov-rt-user">{a.userPrincipalName ? a.userPrincipalName.split("@")[0] : a.deviceName ?? "—"}</td>
+                    <td className="ov-rt-td ov-rt-when" title={fmtFullTime(a.detectedAt)}>{relTime(a.detectedAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <EmptyState message="No open alerts"/>
+          )}
+        </div>
+        <CollectionHealthCard refreshKey={healthRefreshKey}/>
+      </div>
+
+      <div className="ov-more-hdr"><span>More detail</span></div>
+
+      <div className="mid-row ov-mid-2">
         <Card title="Secure Score Trend" badge={<Badge label={trendData.length>30?"90 Days":trendData.length>0?`${trendData.length} Days`:"No data"} tone="neutral"/>} className="card-score">
           {secureScore?.configured&&trendData.length>1?(
             <>
               <div className="score-hero">
-                <CircleGauge pct={secureScore.percentage} size={80}/>
+                <CircleGauge pct={secureScore.percentage} size={80} color={scoreRing}/>
                 <div>
                   <div className="score-big">{secureScore.percentage}%</div>
                   <div className="score-meta">{Math.round(secureScore.currentScore)} / {Math.round(secureScore.maxScore)} pts</div>
                   <div className="score-meta" data-inline-style="inline-c98a9f1869">Updated {fmtShort(secureScore.trend.at(-1)?.date)}</div>
                 </div>
               </div>
-              <LineChart data={trendData}/>
+              <div className="trend-chart"><LineChart data={trendData}/></div>
             </>
           ):(
             <EmptyState message={
@@ -202,34 +323,9 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
             <EmptyState icon={<ShieldAlert size={24}/>} message="Run a collection to load Defender alerts"/>
           )}
         </Card>
-        <Card title="M365 Service Advisories"
-          badge={<Badge label={advisories.length > 0 ? `${advisories.length} open` : "All operational"} tone={advisories.length > 0 ? "warning" : "good"}/>}
-          action={<button className="btn-export" onClick={() => crossNavigate({ page: "servicehealth" })}>Service Health <ChevronRight size={13}/></button>}>
-          <div data-inline-style="inline-a87da3b874">
-            Microsoft platform advisories — availability, not security. Kept out of the alert counts.
-          </div>
-          {advisories.length > 0 ? (
-            <div className="mini-list">
-              {advisories.slice(0, 5).map((a, i) => (
-                <div key={i} className="mini-row al-clickable" {...rowActivation(() => crossNavigate({ page: "servicehealth" }))} data-inline-style="inline-7c0f86ab54" title={fmtFullTime(a.detectedAt)}>
-                  <span className={sevClass(a.severity)}/>
-                  <span className="mr-user" data-inline-style="inline-126244f135">{a.title}</span>
-                  <span className="mr-date">{fmtShort(a.detectedAt)}</span>
-                </div>
-              ))}
-              {advisories.length > 5 && (
-                <div className="more-link" onClick={() => crossNavigate({ page: "servicehealth" })}>
-                  +{advisories.length - 5} more in Service Health →
-                </div>
-              )}
-            </div>
-          ) : (
-            <EmptyState icon={<CheckCircle size={24} color="var(--status-good-icon)"/>} message="No open service advisories"/>
-          )}
-        </Card>
       </div>
 
-      <div className="lower-row">
+      <div className="lower-row ov-lower-3">
         <Card title="Risky Users"
           badge={(() => { const r = alerts.filter(a=>a.alertType==="RiskyUser"&&!a.isResolved).length; return r>0?<Badge label={`${r} at risk`} tone="error"/>:<Badge label="All clear" tone="good"/>; })()}>
           {(() => {
@@ -307,7 +403,6 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
                 :<EmptyState message={`${devNonCompliant} non-compliant reported by Intune summary`}/>
           )}
         </Card>
-        <CollectionHealthCard refreshKey={healthRefreshKey}/>
       </div>
 
       <div className="footer-row">
@@ -352,7 +447,7 @@ export function OverviewPage({ dataLoading, overview, secureScore, identity, dev
           const todayAlerts = triggered.filter(a => new Date(a.triggeredAt).toDateString() === new Date().toDateString()).length;
           const recent3 = [...triggered].sort((a,b)=>new Date(b.triggeredAt).getTime()-new Date(a.triggeredAt).getTime()).slice(0,3);
           return (
-            <Card title="Alert Policies" action={<button className="btn-export" onClick={onNavigateAlertCenter}>View All</button>}>
+            <Card title="Alert rules" action={<button className="btn-export" onClick={onNavigateAlertCenter}>View All</button>}>
               <div className="stat-row2">
                 <StatBox value={enabledPolicies} label="Active Policies"/>
                 <StatBox value={todayAlerts} label="Triggered Today" color={todayAlerts>0?"var(--status-error-text)":undefined}/>

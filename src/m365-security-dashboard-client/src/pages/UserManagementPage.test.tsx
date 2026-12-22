@@ -30,7 +30,7 @@ describe("UserManagementPage load failures (cli-13)", () => {
     expect(await screen.findByText("Couldn't load the activity log")).toBeInTheDocument();
     expect(screen.queryByText("No activity recorded yet.")).toBeNull();
     // The users list loaded fine and is still shown.
-    expect(screen.getByText("Users (1)")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: user.email })).toBeInTheDocument();
 
     fail = false;
     await userEvent.click(within(activityLog()).getByRole("button", { name: /Retry/ }));
@@ -70,5 +70,28 @@ describe("UserManagementPage audit export", () => {
 
     await vi.waitFor(() => expect(toasts.at(-1)?.message).toMatch(/newest 100,000 of 150,000 entries/));
     expect(toasts.at(-1)?.type).toBe("info");
+  });
+});
+
+describe("UserManagementPage headline figures", () => {
+  it("counts roles and active tokens, and marks an invited user who hasn't signed in", async () => {
+    mockApi({
+      "GET /api/tenants": { body: [] },
+      "GET /api/tenants/assignments": { body: {} },
+      "GET /api/api-tokens": { body: [
+        { id: "t1", name: "SIEM", prefix: "a", scopes: "alerts:read", createdAt: "2026-09-01T00:00:00Z" },
+        { id: "t2", name: "Old", prefix: "b", scopes: "alerts:read", createdAt: "2025-09-01T00:00:00Z", expiresAt: "2026-01-01T00:00:00Z" },
+      ] },
+      "GET /api/admin/users": { body: [user, { ...user, email: "new@x.test", displayName: "New", role: "Analyst", lastSeenAt: "0001-01-01T00:00:00+00:00" }] },
+      "GET /api/admin/audit-log": { body: [entry] },
+    });
+    page();
+    expect(within(await screen.findByRole("row", { name: /new@x\.test/ })).getByText("Invited")).toBeInTheDocument();
+    expect(screen.getByText("App users").parentElement).toHaveTextContent("21 not signed in yet");
+    expect(screen.getByText("Analysts").parentElement).toHaveTextContent("1");
+    await vi.waitFor(() => expect(screen.getByText("API tokens").parentElement).toHaveTextContent(/^API tokens1$/));
+
+    await userEvent.type(screen.getByLabelText("Search the activity log"), "nothing");
+    expect(screen.getByText(/No entries match this search/)).toBeInTheDocument();
   });
 });

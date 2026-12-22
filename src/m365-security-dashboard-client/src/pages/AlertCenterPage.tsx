@@ -1,11 +1,11 @@
 import React, { useState, useMemo, useEffect, useCallback } from "react";
-import { X, Bell, Activity, CheckCircle, Search, ExternalLink, ArrowRight, AlertTriangle } from "lucide-react";
+import { X, Bell, Activity, CheckCircle, Search, ExternalLink, ArrowRight, AlertTriangle, Trash2 } from "lucide-react";
 import { AlertPolicy, TriggeredAlert, NotificationSettings, NotificationLogEntry, Tone, AlertCoverageScorecard, AlertBaselineRule } from "../services/types";
 import { acApi, recApi, wbApi, useAuth, crossNavigate, consumeNavTab, getSelectedTenantId, setSelectedTenantId, isMspMode } from "../services/api";
 import { showToast, showInstallToast } from "../services/toast";
 import { routingApi, queueApi, type TenantRouting } from "../services/tenants";
 import { confirmAction } from "../services/confirm";
-import { DetailField, Card, Badge, EmptyState, ExportDropdown, CopyButton, LoadingSkeleton, TriageSection, SeverityFilter, InlineError, StateMessage, SortTh } from "../components/SharedComponents";
+import { DetailField, Card, Badge, EmptyState, ExportDropdown, CopyButton, LoadingSkeleton, TriageSection, SeverityFilter, InlineError, StateMessage, SortTh, KpiTile, SevMark } from "../components/SharedComponents";
 import { CollectionStatusBanner } from "../components/CollectionStatusBanner";
 import { CollectionRunHistory } from "../components/CollectionRunHistory";
 import { AlertMetricsTab } from "../components/AlertMetricsTab";
@@ -13,11 +13,11 @@ import { SuppressionRulesTab } from "../components/SuppressionRulesTab";
 import { PolicyDryRun } from "../components/PolicyDryRun";
 import { PolicyPackControls } from "../components/PolicyPackControls";
 import { FilterPresets } from "../components/FilterPresets";
-import { SegmentedTabs, StatCard } from "../components/ui";
+import { SegmentedTabs, Toggle } from "../components/ui";
 import { BaselineTab } from "../components/BaselineTab";
 import { SystemMetricsTab } from "../components/SystemMetricsTab";
 import { relTime, fmtDate, sevTone, POLICY_CATEGORIES, policyCategoryLabel, severityRank, sevClass } from "../services/utils";
-import { PurviewAuditPanel } from "../components/PurviewAuditPanel";
+import { PurviewNotice, PurviewSchedule, usePurviewStatus } from "../components/PurviewAuditPanel";
 
 /** Human-readable status labels — raw enums like "auto_resolved" never reach the UI. */
 const STATUS_LABELS: Record<string, string> = {
@@ -147,7 +147,7 @@ function PolicyModal({ policy, clientOnly, onSave, onClose }: {
   };
 
   const handleSave = () => {
-    if (!form.name?.trim()) { showToast("Policy name is required", "error"); return; }
+    if (!form.name?.trim()) { showToast("Rule name is required", "error"); return; }
     if (kind === "activity" && !form.activityPattern?.trim()) { showToast("Activity pattern is required for activity policies", "error"); return; }
     onSave(buildDraft());
   };
@@ -161,9 +161,9 @@ function PolicyModal({ policy, clientOnly, onSave, onClose }: {
   return (
     <div className="detail-modal-backdrop" onClick={onClose}>
       <div className="detail-modal policy-modal" onClick={e => e.stopPropagation()}
-        role="dialog" aria-modal="true" aria-label={form.id ? "Edit Policy" : "New Policy"}>
+        role="dialog" aria-modal="true" aria-label={form.id ? "Edit rule" : "New rule"}>
         <div className="detail-modal-hdr">
-          <div className="dm-title">{form.id ? "Edit Policy" : "New Policy"}</div>
+          <div className="dm-title">{form.id ? "Edit rule" : "New rule"}</div>
           {!form.id && getSelectedTenantId() && (
             <label className="toggle-label" title={clientOnly
               ? "Only an Admin can create install-wide policies, so this one belongs to the selected client."
@@ -175,8 +175,8 @@ function PolicyModal({ policy, clientOnly, onSave, onClose }: {
         </div>
         <div className="detail-modal-body">
           <div className="policy-field">
-            <label className="policy-label">Policy Name</label>
-            <input aria-label="Policy Name" className="policy-input" value={form.name ?? ""} onChange={e => set("name", e.target.value)} placeholder="e.g. Critical Alert Monitor"/>
+            <label className="policy-label">Rule name</label>
+            <input aria-label="Rule name" className="policy-input" value={form.name ?? ""} onChange={e => set("name", e.target.value)} placeholder="e.g. Critical Alert Monitor"/>
           </div>
           <div className="policy-field">
             <label className="policy-label">Category</label>
@@ -185,8 +185,8 @@ function PolicyModal({ policy, clientOnly, onSave, onClose }: {
             </select>
           </div>
           <div className="policy-field">
-            <label className="policy-label">Policy Type</label>
-            <select aria-label="Policy Type" className="policy-input" value={kind} onChange={e => set("kind", e.target.value)}>
+            <label className="policy-label">Rule type</label>
+            <select aria-label="Rule type" className="policy-input" value={kind} onChange={e => set("kind", e.target.value)}>
               <option value="metric">Metric threshold — fire when a count crosses a limit</option>
               <option value="activity">Tenant activity — fire when something happens (audit event)</option>
               <option value="anomaly">Anomaly — fire when a trend spikes above baseline</option>
@@ -264,7 +264,7 @@ function PolicyModal({ policy, clientOnly, onSave, onClose }: {
         <PolicyDryRun buildDraft={buildDraft}/>
         <div className="detail-modal-footer">
           <button className="dm-close-btn" onClick={onClose}>Cancel</button>
-          <button className="btn-run" data-inline-style="inline-0e2d4430ae" onClick={handleSave}>Save Policy</button>
+          <button className="btn-run" data-inline-style="inline-0e2d4430ae" onClick={handleSave}>Save rule</button>
         </div>
       </div>
     </div>
@@ -448,7 +448,7 @@ function NotificationSettingsTab() {
         ) : (
           <div className="tbl-wrap">
             <table className="data-tbl">
-              <thead><tr><th scope="col">Status</th><th scope="col">Channel</th><th scope="col">Policy</th><th scope="col">Target</th><th scope="col">Sent</th><th scope="col">Detail</th></tr></thead>
+              <thead><tr><th scope="col">Status</th><th scope="col">Channel</th><th scope="col">Rule</th><th scope="col">Target</th><th scope="col">Sent</th><th scope="col">Detail</th></tr></thead>
               <tbody>
                 {log.map(l => (
                   <tr key={l.id}>
@@ -487,7 +487,8 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
   // The product is alert-first: land an analyst in the open, worst-first queue.
   // A cross-navigation may request a specific tab (e.g. "show me the collection
   // runs"); honour it on mount instead of dropping them on the default.
-  const [tab, setTab] = useState<AcTab>(() => (consumeNavTab("alertcenter") as AcTab) ?? "alerts");
+  const purview = usePurviewStatus();
+  const [tab, setTab] = useState<AcTab>(() => (consumeNavTab("alertcenter") as AcTab) ?? "policies");
 
   // Later cross-navigations arrive while this page is already mounted.
   useEffect(() => {
@@ -729,7 +730,7 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
     // MSP: a policy drafted as "this client only" is created in the selected tenant's scope.
     const res = exists ? await acApi.updatePolicy(p) : await acApi.createPolicy(p, p.tenantId ? "tenant" : "default");
     setShowModal(false);
-    if (res.ok) { showToast("Policy saved"); await onChanged(); }
+    if (res.ok) { showToast("Rule saved"); await onChanged(); }
     else showToast(res.error ?? "Failed to save policy", "error");
   };
 
@@ -745,7 +746,7 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
     });
     if (!ok) return;
     const res = await acApi.deletePolicy(id);
-    if (res.ok) { showToast("Policy deleted"); await onChanged(); }
+    if (res.ok) { showToast("Rule deleted"); await onChanged(); }
     else showToast(res.error ?? "Failed to delete policy", "error");
   };
 
@@ -792,7 +793,7 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
               <button className="modal-close" onClick={() => setSelectedTriggered(null)} aria-label="Close"><X size={16}/></button>
             </div>
             <div className="detail-modal-body">
-              <DetailField label="Policy ID" value={selectedTriggered.policyId} copy/>
+              <DetailField label="Rule ID" value={selectedTriggered.policyId} copy/>
               <DetailField label="Severity" value={selectedTriggered.severity.charAt(0).toUpperCase() + selectedTriggered.severity.slice(1)}/>
               <DetailField label="Category" value={policyCategoryLabel(selectedTriggered.category)}/>
               <DetailField label="Condition" value={selectedTriggered.condition}/>
@@ -919,8 +920,8 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
         active={tab}
         onChange={t => { setTab(t); if (t === "alerts") refresh(); }}
         tabs={[
-          { id: "alerts", label: "Alerts" },
-          { id: "policies", label: "Policies" },
+          { id: "policies", label: "Rules" },
+          { id: "alerts", label: "Alerts", count: triggeredAlerts.filter(a => a.status === "new").length },
           { id: "templates", label: "Templates" },
           { id: "baseline", label: "Baseline" },
           { id: "suppression", label: "Suppressions" },
@@ -990,7 +991,7 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
                 setSearch(f.search ?? ""); setSevFilter(f.sevFilter ?? ""); setCatFilter(f.catFilter ?? "");
                 setStatusFilter(f.statusFilter ?? ""); setDateFilter(f.dateFilter ?? ""); setAssignedFilter(f.assignedFilter ?? ""); setAgeFilter(f.ageFilter ?? ""); setPageNum(1);
               }}/>
-              <ExportDropdown rows={filteredTA.map(a=>({ Policy:a.policyName, Severity:a.severity, Category:a.category, Condition:a.condition, MetricValue:a.metricValue, Threshold:a.threshold, Triggered:a.triggeredAt, Status:a.status }))} filename="triggered-alerts.csv"/>
+              <ExportDropdown header rows={filteredTA.map(a=>({ Policy:a.policyName, Severity:a.severity, Category:a.category, Condition:a.condition, MetricValue:a.metricValue, Threshold:a.threshold, Triggered:a.triggeredAt, Status:a.status }))} filename="triggered-alerts.csv"/>
               {(search||sevFilter||catFilter||statusFilter||dateFilter||assignedFilter||ageFilter)&&<button className="btn-apply" data-inline-style="inline-84a31235d6" onClick={()=>{setSearch("");setSevFilter("");setCatFilter("");setStatusFilter("");setDateFilter("");setAssignedFilter("");setAgeFilter("");setPageNum(1);}}>Clear</button>}
             </div>
             }>
@@ -1018,7 +1019,7 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
                       <input type="checkbox" checked={pageAllSelected} onChange={togglePageAll} aria-label="Select all alerts on this page"/>
                     </th>}
                     <SortTh label="Severity"  col="severity"   sortBy={sortBy} sortDir={sortDir} onSort={toggleSort}/>
-                    <SortTh label="Policy"    col="policyName" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort}/>
+                    <SortTh label="Rule"    col="policyName" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort}/>
                     <th scope="col">Condition</th>
                     <th scope="col">Value</th>
                     <SortTh label="Triggered" col="triggeredAt" sortBy={sortBy} sortDir={sortDir} onSort={toggleSort}/>
@@ -1039,7 +1040,7 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
                       {canMutate && <td onClick={e=>e.stopPropagation()}>
                         <input type="checkbox" checked={selected.has(a.id)} onChange={() => toggleSelect(a.id)} aria-label={`Select ${a.policyName}`}/>
                       </td>}
-                      <td><Badge label={a.severity} tone={sevToneAC(a.severity)}/></td>
+                      <td><SevMark level={a.severity}/></td>
                       <td data-inline-style="inline-7ba9bad628">
                         <button type="button" className="card-link-btn" aria-label={`Open triggered alert ${a.policyName}`}
                           onClick={e => { e.stopPropagation(); setSelectedTriggered(a); }}>{a.policyName}</button>
@@ -1111,58 +1112,68 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
         })();
         return (
         <>
-        <PurviewAuditPanel/>
-        <div className="stat-row-4">
-          <StatCard label="Total policies" value={policies.length} sub={`across ${catCount} categor${catCount === 1 ? "y" : "ies"}`}/>
-          <StatCard label="Enabled" value={enabled} sub={policies.length - enabled > 0 ? `${policies.length - enabled} disabled` : "all active"}/>
-          <StatCard label="Fired (7 days)" value={fired7.length} sub={`${distinctFired} distinct polic${distinctFired === 1 ? "y" : "ies"}`}/>
-          <StatCard label="Noisiest" value={noisiest[1] > 0 ? noisiest[0] : "—"} sub={noisiest[1] > 0 ? `${noisiest[1]} of the ${fired7.length} alerts` : "no alerts in 7 days"}/>
+        <ExportDropdown header filename="alert-policies.csv" rows={policies.map(p => ({
+          Name: p.name, Category: policyCategoryLabel(p.category), Condition: p.condition, Severity: p.severity, Status: p.enabled ? "On" : "Off",
+        }))}/>
+        <PurviewNotice status={purview}/>
+        {/* Board "Rules & Notifications" leads with a four-up KPI row. Two of the
+            board's tiles (Notifications 24h, Channels) are backed by the
+            notification log/settings, which load on the Notifications tab, not
+            here — so this row keeps the policy-scoped metrics it can back live
+            (see docs/PIXEL_MATCH_PLAN.md). */}
+        <div className="kpi-row kpi-row-4">
+          <KpiTile label="Active rules" value={enabled} sub={`of ${policies.length}`}/>
+          <KpiTile label="Muted" value={policies.length - enabled} tone={policies.length - enabled > 0 ? "warning" : "neutral"}
+            sub={policies.length - enabled > 0 ? "turned off" : undefined}/>
+          <KpiTile label="Alerts 7 days" value={fired7.length}
+            sub={fired7.length ? `from ${distinctFired} ${distinctFired === 1 ? "rule" : "rules"}` : undefined}/>
+          <KpiTile label="Busiest rule 7 days" value={noisiest[1]} sub={noisiest[1] > 0 ? noisiest[0] : "no alerts"}/>
         </div>
-        <Card title="Alert Policies" badge={<Badge label={`${policies.length} policies`} tone="neutral"/>}
+        <Card title="Alert rules"
           action={canMutate ? (
             <div data-inline-style="inline-f8df590e45">
               <PolicyPackControls onChanged={onChanged}/>
-              <button className="btn-run" data-inline-style="inline-6d8e211e39" onClick={() => { setEditPolicy(null); setShowModal(true); }}><Bell size={13}/> New Policy</button>
+              <button className="btn-apply" onClick={() => { setEditPolicy(null); setShowModal(true); }}>New rule</button>
             </div>
           ) : undefined}>
           {policies.length === 0 ? (
-            <EmptyState icon={<Bell size={28}/>} message="No policies yet. Create one or use a template."/>
+            <EmptyState icon={<Bell size={28}/>} message="No rules yet. Create one or use a template."/>
           ) : (
             <div className="tbl-wrap">
               <table className="data-tbl">
                 <thead>
-                  <tr><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Condition</th><th scope="col">Severity</th><th scope="col">Status</th>{clientSelected && <th scope="col">This client</th>}<th scope="col">Last Triggered</th><th scope="col">Count</th><th scope="col">Actions</th></tr>
+                  <tr>
+                    <th scope="col">Rule</th><th scope="col">Condition</th><th scope="col">Severity</th><th scope="col">Category</th>
+                    {clientSelected && <th scope="col">This client</th>}
+                    <th scope="col">Last alert</th><th scope="col">Alerts</th><th scope="col">Enabled</th>
+                    {canMutate && <th scope="col"><span className="sr-only">Actions</span></th>}
+                  </tr>
                 </thead>
                 <tbody>
                   {policies.map(p => (
                     <tr key={p.id}>
-                      <td data-inline-style="inline-7ba9bad628">{p.name}{p.tenantId && <> <Badge label="This client" tone="info"/></>}</td>
-                      <td data-inline-style="inline-b7b96646ae">{policyCategoryLabel(p.category)}</td>
-                      <td data-inline-style="inline-e1acedac9b">{p.condition}</td>
-                      <td><Badge label={p.severity} tone={sevToneAC(p.severity)}/></td>
-                      <td>
-                        {canEditPolicy(p) ? (
-                        <button
-                          onClick={() => togglePolicy(p.id)}
-                          style={{ padding:"2px 10px", borderRadius:5, border:"1px solid", fontSize:11, fontWeight:600, cursor:"pointer",
-                            borderColor: p.enabled?"var(--status-good-border)":"var(--color-border)", background: p.enabled?"var(--status-good-bg)":"var(--color-raised)", color: p.enabled?"var(--status-good-text)":"var(--color-muted)" }}>
-                          {p.enabled ? "Enabled" : "Disabled"}
-                        </button>
-                        ) : <Badge label={p.enabled ? "Enabled" : "Disabled"} tone={p.enabled ? "good" : "neutral"}/>}
-                      </td>
+                      <td>{p.name}{p.tenantId && <> <Badge label="This client" tone="info"/></>}</td>
+                      <td>{p.condition}</td>
+                      <td><SevMark level={p.severity}/></td>
+                      <td>{policyCategoryLabel(p.category)}</td>
                       {clientSelected && (
-                        <td>{p.tenantId ? <span className="al-date">Client policy</span>
+                        <td>{p.tenantId ? <span className="al-date">Client rule</span>
                           : isAdmin ? <PolicyOverrideControl policy={p} override={overrides[p.id]} onChanged={loadOverrides}/>
                           : <span className="al-date">{overrideText(overrides[p.id])}</span>}</td>
                       )}
                       <td className="al-date">{p.lastTriggered ? relTime(p.lastTriggered) : "Never"}</td>
-                      <td data-inline-style="inline-3d9df89ef8">{p.triggerCount}</td>
-                      <td data-inline-style="inline-95e7b1fc4c">
-                        {canEditPolicy(p) && <>
-                          <button className="btn-export" data-inline-style="inline-fcd3bb7174" onClick={() => { setEditPolicy(p); setShowModal(true); }}>Edit</button>
-                          <button className="btn-ack" onClick={() => handleDeletePolicy(p.id)}>Delete</button>
-                        </>}
-                      </td>
+                      <td>{p.triggerCount}</td>
+                      <td>{canEditPolicy(p)
+                        ? <Toggle checked={p.enabled} ariaLabel={`Enabled: ${p.name}`} onChange={() => togglePolicy(p.id)}/>
+                        : <Badge label={p.enabled ? "On" : "Off"} tone={p.enabled ? "good" : "neutral"}/>}</td>
+                      {canMutate && (
+                        <td className="report-actions-cell">
+                          {canEditPolicy(p) && <>
+                            <button className="icon-btn" onClick={() => { setEditPolicy(p); setShowModal(true); }}>Edit</button>
+                            <button className="icon-btn" aria-label={`Delete ${p.name}`} title="Delete" onClick={() => handleDeletePolicy(p.id)}><Trash2 size={13}/></button>
+                          </>}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -1170,13 +1181,14 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
             </div>
           )}
         </Card>
+        <PurviewSchedule status={purview}/>
         </>
         );
       })()}
 
       {/* ── TAB: Templates ── */}
       {tab === "templates" && (
-        <Card title="Policy Templates" badge={<Badge label={`${POLICY_TEMPLATES_CATALOG.length} templates`} tone="neutral"/>}>
+        <Card title="Rule templates" badge={<Badge label={`${POLICY_TEMPLATES_CATALOG.length} templates`} tone="neutral"/>}>
           <p className="template-intro">
             Templates are pre-tuned policies you can apply in one click. Applying one creates its rule as an
             editable copy — the threshold stays yours after the first edit, and re-applying never overwrites it.

@@ -68,3 +68,4 @@ installer-bin/
 # Playwright output
 src/m365-security-dashboard-client/test-results/
 src/m365-security-dashboard-client/playwright-report/
+src/m365-security-dashboard-client/screenshots/

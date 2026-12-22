@@ -11,6 +11,23 @@ version lives in exactly two places — the API's `<Version>` and the client's
 ## [Unreleased]
 
 ### Changed
+- **The app now looks like the design on every PC.** The design uses the Inter typeface, but the app
+  never included it, so Windows showed Segoe UI and every page looked different from its board. Inter
+  is now part of the app, and no font is downloaded from the internet.
+- **New sidebar and header.** Both now match the design, with one Export button in the header. Run
+  collection, refresh, pause, row spacing, UTC time and page help moved into the "More options" (⋯) menu.
+- **Closer match on every page.** Tables, headline tiles, severity marks, bars and switches share the
+  design's sizes and colours. Percentages now use the design's limits: green from 70%, amber from 55%,
+  red below that.
+- **Sign-in Locations has a world map** beside the list of countries. Each dot sits at the centre of a
+  country, not at a city. The map is part of the app and contacts no other service.
+- **Trends shows how alerts are handled:** weekly alert volume, mean time to resolve, and resolve time
+  by severity against the period before. It counts the newest 500 alerts, and says so when that limit
+  cuts the history short.
+- **Rules & Notifications opens on the rules.** "Policies" is now called "Rules", and each rule has an
+  on/off switch. Triggered alerts are on the next tab.
+- **Tenant Activity has headline counts** for the last 24 hours.
+- **Dates are in British order everywhere** (22 Dec, 14:07).
 - **Vigil365 now runs on .NET 10.** Microsoft stopped security updates for .NET 8 on
   10 November 2026; .NET 10 is supported until November 2028. The server's packages move
   with it (EF Core and Npgsql 10, Microsoft.Identity.Web 4.18, Azure.Identity 1.21), and the
@@ -19,8 +36,111 @@ version lives in exactly two places — the API's `<Version>` and the client's
   SDK, and CI uses the same file.
 - **The Docker image no longer runs as root.** It runs as the base image's unprivileged
   `app` user, and its dependencies install with `npm ci` from the lock file.
+- **Overview rebuilt to the design.** The top of the dashboard now follows the Vigil365 design
+  board: a Secure Score gauge with four headline KPIs (open alerts, critical, MFA coverage,
+  device compliance), an "alerts by severity" breakdown beside a service-health summary, and a
+  recent high-severity alerts table beside collection health. The remaining cards (Defender
+  alerts, the Secure Score trend, risky users, alerts by service, device compliance detail,
+  admin activity, improvement actions and alert policies) are kept below a "More detail" divider.
+  All figures are live; no card was removed. Service health reflects the real Microsoft advisories.
+- **Alert Queue rebuilt to the design.** The alerts triage table now leads the page and shows
+  a Status and an Assignee for every row — a Vigil365 alert's status reflects its triage
+  progress (New, Investigating, Escalated, Dismissed, Resolved), and Defender alerts and
+  incidents show their Microsoft status and owner. Both columns are included in the CSV export.
+  The headline counts and the Defender, incident-trend and MITRE panels move below a "More
+  detail" divider. (Bulk select-and-resolve and a numbered pager from the design are not
+  included — the queue acts on one alert at a time and lists open work.)
+- **User Management and Setup follow the design.** User Management leads with user, role and token
+  counts over a sortable list that shows who hasn't signed in yet; the activity log can be searched.
+  Setup leads with the checklist beside the connection details.
+- **The M365 Health and Licenses pages follow the design.** Service Health leads with a tile per
+  service and one table of open issues. Connectivity leads with sign-ins by app, failures first.
+  Licenses leads with seat totals and a sortable inventory. (Endpoint latency, licence expiry and
+  monthly change from the boards are not shown because Vigil365 does not collect them.)
+- **The Posture pages follow the design.** Compliance leads with control areas, the Secure Score
+  trend and a table of controls to fix. Licence posture leads with licence use, then its checks.
+  Recommendations is now one sortable table, with the reason and steps under each row. Reports
+  leads with its schedules and shows whether the last run was sent. (Framework percentages, score
+  points, reclaimable seats and delivery history from the boards are not shown because Vigil365
+  has no reliable data for them.)
+- **Copilot and Power Platform follow the design layout.** Both lead with the shared headline
+  figures. Copilot's usage by app is now a percentage of licensed users; before, the bars were
+  scaled to the busiest app, which made it look fully adopted. Power Platform shows its alerts
+  first, with activity and rules under "More detail". (The board's Copilot prompt counts and
+  data-access risk are not shown because Vigil365 does not collect them. Its Power Platform
+  environment list is not shown because the page covers alerts, not inventory.)
+- **Email rebuilt to the design.** The page now leads with Defender alerts, malware detections,
+  mail flow issues and quarantine, then threat alerts by category and by day, then the most
+  targeted recipients with their last alert and a CSV export. The detailed lists are kept under a
+  "More detail" divider. (The board's message volumes, blocked totals and SPF/DKIM/DMARC card are
+  not shown because Vigil365 does not collect them.)
+- **Devices rebuilt to the design.** The page now leads with managed devices, compliant,
+  non-compliant and not checked in, then devices by platform (with CSV export) beside the
+  compliance overview. OS versions, device lists and Defender for Endpoint alerts are kept under
+  "More detail". (The board's encryption figure, per-platform compliance and compliance-issue
+  breakdown are not shown because Vigil365 does not collect them.)
+- **Conditional Access rebuilt to the design.** The headline figures now read Policies,
+  Report-only, Enabled and Coverage gaps — the last counting the recommended controls (MFA,
+  compliant device, approved app) that no enabled policy enforces — above the policies table.
+  (The board's "legacy auth blocked" figure is not shown: a policy record does not say whether
+  it targets legacy authentication, so it cannot be determined reliably.)
+- **Sign-in Locations follows the design layout.** The by-country and recent-activity cards now
+  lead the page, matching the board, with the headline counts moved under a "More detail"
+  divider. (The board's world map and its per-location risk assessment are not shown — Vigil365
+  collects sign-in counts by country, not map coordinates or a per-location risk score — so the
+  by-country distribution and real failure counts stand in their place.)
+- **Identity rebuilt to the design.** The page now leads with the design board's four headline
+  figures — users, guests, privileged roles and stale accounts — above MFA registration and the
+  privileged-roles breakdown, with everything else (risky users and sign-ins, risk detections,
+  Defender for Identity, PIM, admin activity, sensor health, guest governance, stale accounts)
+  kept under a "More detail" divider. Every figure is live. (Per-role PIM status and the board's
+  "capable"/"passwordless" MFA bars are not shown — Vigil365 does not collect them.)
+- **Tenant Activity matched to the design.** The audit feed now follows the design board's
+  column order (time, actor, action, target, result) and its result labels carry the full
+  status vocabulary — success, blocked, partial and flagged each read in their own colour
+  rather than a flat pass/fail. The event category stays as an extra column. (The board's
+  headline event counts are not shown: the audit feed is returned a page at a time with no
+  per-category totals, so showing them would mean either a server change or a misleading count
+  of one page.)
+- **Rules & Notifications rebuilt to the design.** The alert-rules view (the Policies tab) now
+  leads with the design board's four headline figures — active rules, muted rules, rules fired
+  in the last seven days, and the noisiest rule — above the alert-rules table, all computed live
+  from your policies. (The board's "notifications in 24h" and "channels" figures live on the
+  Notifications tab and are not duplicated here; per-rule delivery channel and audience-scope
+  columns are not shown because a rule does not yet carry either.)
+- **Clients rebuilt to the design.** The MSP Clients page now leads with the design board's
+  layout: four headline figures (managed tenants, open critical and open high across all
+  clients, and clients needing attention) above a worst-posture-first client portfolio table
+  (open alerts by severity, collection status and last sync per client), with the selected
+  client highlighted and one click to scope the whole console to it. The portfolio now exports
+  to CSV. Every figure is live; the cross-client alert queue, the client roster and onboarding
+  are kept below a "More detail" divider. Per-client secure score and service-health columns
+  from the board are not shown because the rollup does not yet collect them.
+- **Trends & History moved onto the design system.** It was the last page still carrying raw
+  inline `style` attributes, which the project is removing so styling lives entirely in the
+  stylesheet under the strict `style-src 'self'` content-security-policy. Every inline style is
+  now a stylesheet class; the seven metric hues come from a shared `--chart-*` token palette; the
+  history table reads as a zebra data grid. No change to the figures, exports or behaviour.
 
 ### Fixed
+- **The account menu no longer slides off the right of the screen** on a laptop-width window once a
+  collection has run. The "Last run" chip and search box give way instead.
+- **Setup works with a certificate.** Saving used to demand a client secret even when a certificate
+  was in use. A failed read no longer shows as "Not configured" either.
+- **The setup checklist no longer ticks permissions before the first collection.**
+- **Service Health no longer blames the wrong service.** It now goes by the service Microsoft
+  names, not words in the title, and shows services outside its fixed list when they have an issue.
+- **Service Health and Connectivity no longer say all is well when the data hasn't loaded.**
+- **Licenses shows "20+" when its inactive or password lists are full.** They stop at 20 users, and
+  the page used to give that as the exact count.
+- **Compliance no longer scores an area 0% when it has no data for it.** It now says "Not assessed".
+- **Recommendations says when a source could not be read.** A failed Conditional Access or sharing
+  check used to look like nothing to fix.
+- **Sign-in Locations no longer cuts off its controls.** Export, Clear and saved filters on the
+  recent activity card, and the Failures column by country, ran past the edge of their cards.
+- **Email: selecting a targeted user now shows their alerts.** The search did not look at the
+  recipient, so it usually found nothing. The page also now says when Defender data is missing or
+  incomplete.
 - The source compiles on every .NET SDK feature band. Two calls built with the 8.0.1xx SDK
   (as packaged by Linux distributions) failed with "the call is ambiguous".
 - **Graph reads ride out brief Microsoft outages.** A read that gets 503 or 504 is now retried
@@ -57,6 +177,8 @@ version lives in exactly two places — the API's `<Version>` and the client's
   fades, slides and pulses end at once; the spinner and loading bar still move.
 
 ### Security
+- Updated a .NET cryptography library that the Microsoft sign-in packages bring in, to clear a
+  high-severity advisory (GHSA-jhxf-6qff-p2jg).
 - The page's Content Security Policy no longer allows WebSocket connections (`wss:`) to any host.
   Nothing in Vigil365 uses them; the browser may now connect only to Vigil365 and Microsoft
   sign-in.
@@ -65,6 +187,9 @@ version lives in exactly two places — the API's `<Version>` and the client's
   collection times, and the database driver's own error message, which can name the server and
   login. Signed-in users still see the detail, and the database error is now logged rather than
   returned.
+- **Build-time dependencies patched.** `vite` 6.4.5 → 6.4.6 (fixes the dev-server RCE advisory
+  GHSA-p4f5-76q4-ffq7) and `semver` 6.3.1 → 6.3.2 (fixes the ReDoS advisory GHSA-rfgr-cjwv-66j6).
+  Both are patch bumps within the existing version ranges; the shipped application is unchanged.
 
 ### Upgrade notes
 - **Installed with the Setup wizard:** run the new Setup. It carries its own runtime, so

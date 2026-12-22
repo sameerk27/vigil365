@@ -1,125 +1,135 @@
 import React, { useState, useMemo } from "react";
-import { Activity, CheckCircle, Clock, Globe, Search, AlertCircle, ShieldCheck } from "lucide-react";
+import { Activity, Search, ShieldCheck } from "lucide-react";
 import { ServiceHealthData } from "../services/types";
-import { fmtDate, relTime } from "../services/utils";
-import { DetailModal, DetailField, KpiTile, Card, Badge, EmptyState, ExportDropdown , SeverityFilter} from "../components/SharedComponents";
-import { ServiceHealthGrid, M365_SVCS, matchSvcIssue } from "../components/ServiceHealthGrid";
+import { fmtDate, fmtFullTime, matchesQuery, relTime } from "../services/utils";
+import { DetailModal, DetailField, KpiTile, Card, Badge, EmptyState, ExportDropdown, SortTh, rowActivation } from "../components/SharedComponents";
+import { ServiceHealthGrid, issueKind, serviceOf, serviceStatuses, splitIssue } from "../components/ServiceHealthGrid";
 
-// Re-exported for existing importers (NetworkPage); the definitions live with the grid.
-export { M365_SVCS, matchSvcIssue };
+type SortCol = "issue" | "service" | "type" | "started";
+const KIND_ORDER = { Incident: 0, Advisory: 1, Other: 2 };
+const kindTone = (k: keyof typeof KIND_ORDER) => k === "Incident" ? "error" : k === "Advisory" ? "warning" : "neutral";
 
 export function ServiceHealthPage({ serviceHealth }: { serviceHealth: ServiceHealthData|null }) {
-  const [selectedIssue, setSelectedIssue] = useState<{title:string;description?:string;severity:string;detectedAt:string;portalUrl?:string}|null>(null);
-  const [svcSearch, setSvcSearch] = useState("");
-  const [sevFilter, setSevFilter] = useState("");
+  const issues = useMemo(() => (serviceHealth?.issues ?? []).map(raw => ({
+    raw, title: splitIssue(raw.title).issue, service: serviceOf(raw.title), kind: issueKind(raw.severity),
+  })), [serviceHealth]);
+  const [selected, setSelected] = useState<typeof issues[number]|null>(null);
+  const [search, setSearch] = useState("");
+  const [kind, setKind] = useState("");
+  const [sortBy, setSortBy] = useState<SortCol>("type");
+  const [sortDir, setSortDir] = useState<"asc"|"desc">("asc");
+  const onSort = (col: SortCol) => {
+    if (col === sortBy) setSortDir(d => d === "asc" ? "desc" : "asc");
+    else { setSortBy(col); setSortDir(col === "started" ? "desc" : "asc"); }
+  };
 
-  const total = serviceHealth?.total??0;
+  const shown = useMemo(() => {
+    const dir = sortDir === "asc" ? 1 : -1;
+    const started = (i: typeof issues[number]) => new Date(i.raw.detectedAt).getTime();
+    return issues
+      .filter(i => (!kind || i.kind === kind) && matchesQuery(search, i.title, i.service, i.raw.description))
+      .sort((a, b) => dir * (sortBy === "issue" ? a.title.localeCompare(b.title)
+        : sortBy === "service" ? a.service.localeCompare(b.service)
+        : sortBy === "started" ? started(a) - started(b)
+        : KIND_ORDER[a.kind] - KIND_ORDER[b.kind]) || started(b) - started(a));
+  }, [issues, search, kind, sortBy, sortDir]);
 
-  const filteredIssues = useMemo(() => {
-    let items = serviceHealth?.issues ?? [];
-    if (sevFilter) items = items.filter(i=>i.severity.toLowerCase()===sevFilter);
-    if (svcSearch) { const q=svcSearch.toLowerCase(); items=items.filter(i=>i.title.toLowerCase().includes(q)||(i.description??'').toLowerCase().includes(q)); }
-    return items;
-  }, [serviceHealth, sevFilter, svcSearch]);
+  // null means the request failed or hasn't finished. That must not read as "all healthy".
+  const loaded = serviceHealth !== null;
+  const services = useMemo(() => serviceStatuses(serviceHealth?.issues ?? []), [serviceHealth]);
+  const clear = services.filter(s => s.issues.length === 0).length;
+  const advisories = issues.filter(i => i.kind === "Advisory").length;
+  const incidents = issues.filter(i => i.kind === "Incident").length;
+  const notLoaded = <EmptyState icon={<Activity size={28}/>} message="Service health hasn't loaded, so the current status is unknown. Refresh to try again."/>;
 
   return (
     <div className="page">
-      {selectedIssue && (
-        <DetailModal
-          title={selectedIssue.title}
-          subtitle={`${selectedIssue.severity} · Service Health`}
-          onClose={()=>setSelectedIssue(null)}
-          portalUrl={selectedIssue.portalUrl ?? "https://admin.microsoft.com/#/servicehealth"}
-          portalLabel="View in Admin Center"
-        >
-          <DetailField label="Title" value={selectedIssue.title}/>
-          <DetailField label="Severity" value={selectedIssue.severity}/>
-          <DetailField label="Detected" value={fmtDate(selectedIssue.detectedAt)}/>
-          {selectedIssue.description && <><div className="dm-section-hdr">Description</div><div className="dm-desc-block">{selectedIssue.description}</div></>}
+      {selected && (
+        <DetailModal title={selected.title} subtitle={`${selected.kind} · ${selected.service}`} onClose={()=>setSelected(null)}
+          portalUrl={selected.raw.portalUrl ?? "https://admin.microsoft.com/#/servicehealth"} portalLabel="View in Admin Center">
+          <DetailField label="Service" value={selected.service}/>
+          <DetailField label="Type" value={selected.kind}/>
+          <DetailField label="Started" value={fmtDate(selected.raw.detectedAt)}/>
+          {selected.raw.description && <><div className="dm-section-hdr">Impact</div><div className="dm-desc-block">{selected.raw.description}</div></>}
         </DetailModal>
       )}
+
       <div className="kpi-row kpi-row-4">
-        <KpiTile icon={<Activity size={18}/>} label="ACTIVE ISSUES" value={total}
-          sub="Current advisories" tone={total===0?"good":total<=2?"warning":"error"}/>
-        {/* Per-service status is inferred by keyword-matching advisory titles —
-            Vigil365 stores advisories as generic alerts and does not persist
-            Graph's service field, so an advisory whose title omits the service
-            name leaves that service looking healthy. Say so rather than
-            presenting the inference as fact. */}
-        <KpiTile icon={<CheckCircle size={18}/>} label="SERVICES WITHOUT A MATCHED ADVISORY"
-          help="Inferred by matching advisory titles against service names. An advisory that does not name its service will not be attributed here, so treat this as indicative rather than authoritative — the advisory list below is the source of truth."
-          value={(() => { const affected = M365_SVCS.filter(svc => (serviceHealth?.issues ?? []).some(i => matchSvcIssue(svc, i.title))).length; return `${M365_SVCS.length - affected} / ${M365_SVCS.length}`; })()}
-          sub="Title-matched, indicative only" tone={total===0?"good":"warning"}/>
-        <KpiTile icon={<Clock size={18}/>} label="DATA FRESHNESS" value="Per collection"
-          sub="Updates each collection cycle" tone="neutral"/>
-        <KpiTile icon={<Globe size={18}/>} label="SOURCE" value="Graph API"
-          sub="M365 service announcements" tone="neutral"/>
+        <KpiTile label="Services listed" value={loaded ? services.length : "—"} sub="main services, plus any with an issue"/>
+        <KpiTile label="No open issue" value={loaded ? clear : "—"} tone={!loaded ? "neutral" : clear === services.length ? "good" : "neutral"} sub="at the last collection"/>
+        <KpiTile label="Advisories" value={loaded ? advisories : "—"} tone={!loaded ? "neutral" : advisories ? "warning" : "good"} sub="open now"/>
+        <KpiTile label="Incidents" value={loaded ? incidents : "—"} tone={!loaded ? "neutral" : incidents ? "error" : "good"} sub="open now"/>
       </div>
 
-      <Card title="Service Status Overview"
-        badge={total>0?<Badge label={`${total} issue${total>1?"s":""}`} tone="warning"/>:<Badge label="All services operational" tone="good"/>}>
-        <ServiceHealthGrid issues={serviceHealth?.issues??[]}/>
+      <Card title="Service status">
+        {loaded ? <ServiceHealthGrid issues={serviceHealth.issues}/> : notLoaded}
       </Card>
 
-      {total>0?(
-        <Card title="Active Advisories & Incidents"
-          badge={<Badge label={`${filteredIssues.length} shown`} tone="neutral"/>}
-          action={
-            <div data-inline-style="inline-8da89a75a7">
-              <label className="search-box" data-inline-style="inline-01a3bb680d">
-                <Search size={14}/>
-                <input value={svcSearch} onChange={e=>setSvcSearch(e.target.value)}
-                  placeholder="Search service, description…" className="search-input"/>
-              </label>
-              <SeverityFilter value={sevFilter} onChange={setSevFilter}/>
-              <ExportDropdown rows={filteredIssues.map(i=>({ Title:i.title, Severity:i.severity, Detected:i.detectedAt, Description:i.description??"" }))} filename="service-health-advisories.csv"/>
-              {(svcSearch||sevFilter)&&<button className="btn-apply" data-inline-style="inline-84a31235d6" onClick={()=>{setSvcSearch("");setSevFilter("");}}>Clear</button>}
+      <Card title="Open incidents and advisories"
+        badge={loaded ? <Badge label={`${shown.length} of ${issues.length}`} tone="neutral"/> : undefined}
+        action={issues.length > 0 ? (
+          <div className="copilot-filters">
+            <label className="search-box">
+              <Search size={14} aria-hidden="true"/>
+              <input className="search-input" aria-label="Search issues" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Issue, service or impact"/>
+            </label>
+            <select className="filter-sel" aria-label="Filter by type" value={kind} onChange={e=>setKind(e.target.value)}>
+              <option value="">All types</option>
+              <option value="Incident">Incidents</option>
+              <option value="Advisory">Advisories</option>
+              {issues.some(i => i.kind === "Other") && <option value="Other">Other</option>}
+            </select>
+            <ExportDropdown header filename="service-health.csv" scopeTotal={issues.length}
+              rows={shown.map(i => ({ Issue:i.title, Service:i.service, Type:i.kind, Started:i.raw.detectedAt, Impact:i.raw.description??"" }))}/>
+          </div>
+        ) : undefined}>
+        {!loaded ? notLoaded
+          : issues.length === 0 ? <EmptyState icon={<ShieldCheck size={28}/>} message="Microsoft reported no open incidents or advisories at the last collection."/>
+          : shown.length === 0 ? <EmptyState message="No issues match these filters. Clear the search or choose All types."/>
+          : (
+            <div className="tbl-wrap">
+              <table className="data-tbl">
+                <thead><tr>
+                  <SortTh label="Issue" col="issue" sortBy={sortBy} sortDir={sortDir} onSort={onSort}/>
+                  <SortTh label="Service" col="service" sortBy={sortBy} sortDir={sortDir} onSort={onSort}/>
+                  <SortTh label="Type" col="type" sortBy={sortBy} sortDir={sortDir} onSort={onSort}/>
+                  <SortTh label="Started" col="started" sortBy={sortBy} sortDir={sortDir} onSort={onSort}/>
+                </tr></thead>
+                <tbody>
+                  {shown.map((i, n) => (
+                    <tr key={n} className="tbl-row-click" {...rowActivation(()=>setSelected(i), `Open ${i.title}`)}>
+                      <td><span className="al-title">{i.title}</span></td>
+                      <td>{i.service}</td>
+                      <td><Badge label={i.kind} tone={kindTone(i.kind)}/></td>
+                      <td className="al-date" title={fmtFullTime(i.raw.detectedAt)}>{relTime(i.raw.detectedAt) || fmtDate(i.raw.detectedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          }>
-          <div className="alert-list">
-            {filteredIssues.length===0&&<div className="td-empty" data-inline-style="inline-43eb55eaea">No advisories match the filter.</div>}
-            {filteredIssues.map((iss,i)=>(
-              <div key={i} className="al-item" onClick={()=>setSelectedIssue(iss)}>
-                <AlertCircle size={14} color="var(--status-warn-icon)"/>
-                <div className="al-body">
-                  <div className="al-title">{iss.title}</div>
-                  <div className="row-meta">
-                    <Badge label={iss.severity} tone={iss.severity==="High"||iss.severity==="Critical"?"error":"warning"}/>
-                    <span className="row-meta-item">{relTime(iss.detectedAt) || fmtDate(iss.detectedAt)}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
+          )}
+      </Card>
+
+      {loaded && <>
+        <div className="ov-more-hdr"><span>More detail</span></div>
+        <Card title="Open issues by service">
+          <div className="tbl-wrap">
+            <table className="data-tbl">
+              <thead><tr><th scope="col">Service</th><th scope="col">Status</th><th scope="col">Open issues</th><th scope="col">Latest started</th></tr></thead>
+              <tbody>
+                {services.map(s => (
+                  <tr key={s.name}>
+                    <td><span className="al-title">{s.name}</span></td>
+                    <td><Badge label={s.status} tone={s.status === "Incident" ? "error" : s.status === "Advisory" ? "warning" : "good"}/></td>
+                    <td>{s.issues.length}</td>
+                    <td className="al-date">{s.issues.length ? fmtDate(s.issues.map(i => i.detectedAt).sort().at(-1)) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </Card>
-      ):(
-        <Card title="Service Incident History">
-          <EmptyState icon={<ShieldCheck size={36}/>}
-            message="No active incidents — all M365 services are operating normally"/>
-        </Card>
-      )}
-
-      <Card title="Per-Service Status">
-        <div className="tbl-wrap">
-          <table className="data-tbl">
-            <thead><tr><th scope="col">Service</th><th scope="col">Status</th><th scope="col">Open Advisories</th><th scope="col">Latest Advisory</th></tr></thead>
-            <tbody>
-              {M365_SVCS.map(svc=>{
-                const matchingIssues = serviceHealth?.issues.filter(i=>matchSvcIssue(svc, i.title)) || [];
-                const hit = matchingIssues.length > 0;
-                return(
-                  <tr key={svc}>
-                    <td><div className="al-title">{svc}</div></td>
-                    <td><Badge label={hit?"Advisory":"Operational"} tone={hit?"warning":"good"}/></td>
-                    <td>{matchingIssues.length}</td>
-                    <td className="al-date">{hit?fmtDate(matchingIssues[0]?.detectedAt):"None open"}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+      </>}
     </div>
   );
 }

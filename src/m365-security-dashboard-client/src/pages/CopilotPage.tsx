@@ -2,8 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Search, Sparkles, EyeOff, Lightbulb, AlertTriangle } from "lucide-react";
 import { apiBase, apiFetch } from "../services/api";
 import { fmtDay } from "../services/utils";
-import { Card, Badge, EmptyState, LoadingSkeleton, ExportDropdown, ProgressBar, SortTh } from "../components/SharedComponents";
-import { StatCard } from "../components/ui";
+import { Card, Badge, EmptyState, LoadingSkeleton, ExportDropdown, KpiTile, ProgressBar, SortTh } from "../components/SharedComponents";
 import type { Tone } from "../services/types";
 
 type CopilotUser = { name: string; upn: string | null; lastActivity: string | null; apps: string[]; status: "Active" | "Inactive" | "Never used" | string };
@@ -86,7 +85,7 @@ export function CopilotPage() {
   const days = data.activeDays ?? 30;
   const licensed = data.licensedUsers ?? 0;
   const idle = (data.inactive ?? 0) + (data.neverUsed ?? 0);
-  const maxApp = Math.max(1, ...(data.apps ?? []).map(a => a.active));
+  const share = (n: number) => (licensed > 0 ? Math.round((n / licensed) * 100) : 0);
 
   if (licensed === 0) {
     return (
@@ -127,22 +126,22 @@ export function CopilotPage() {
         </div>
       )}
 
-      <div className="stat-row-4">
-        <StatCard label="Licensed users" value={licensed} sub={data.seats != null ? `of ${data.seats} seats bought` : data.seatsError ? "seats bought unknown" : "in the usage report"}/>
-        <StatCard label={`Active in ${days} days`} value={data.active ?? 0} sub={`${Math.round(((data.active ?? 0) / licensed) * 100)}% of licensed users`}/>
-        <StatCard label={`Inactive ${days}+ days`} value={idle} sub={`${data.neverUsed ?? 0} never used it`}/>
-        <StatCard label="Unused seats" value={data.unusedSeats ?? "—"}
+      <div className="kpi-row kpi-row-4">
+        <KpiTile label="Licensed users" value={licensed} sub={data.seats != null ? `of ${data.seats} seats bought` : data.seatsError ? "seats bought unknown" : "in the usage report"}/>
+        <KpiTile label={`Active in ${days} days`} value={data.active ?? 0} sub={`${share(data.active ?? 0)}% of licensed users`}/>
+        <KpiTile label={`Inactive ${days}+ days`} value={idle} tone={idle > 0 ? "warning" : "good"} sub={`${data.neverUsed ?? 0} never used it`}/>
+        <KpiTile label="Unused seats" value={data.unusedSeats ?? "—"} tone={data.unusedSeats == null ? "neutral" : data.unusedSeats > 0 ? "warning" : "good"}
           sub={data.unusedSeats != null ? "bought, not assigned" : data.seatsError ? "licences couldn't be read" : "no Copilot licence found"}/>
       </div>
 
       <div className="two-col">
-        <Card title="Active users by app" badge={<Badge label={`last ${days} days`} tone="neutral"/>}>
+        <Card title="Usage by app" badge={<Badge label={`share of licensed users, last ${days} days`} tone="neutral"/>}>
           <div className="copilot-apps">
             {(data.apps ?? []).map(a => (
               <div key={a.name} className="copilot-app-row">
                 <span>{a.name}</span>
-                <ProgressBar pct={(a.active / maxApp) * 100} color="var(--accent)"/>
-                <span className="copilot-app-count">{a.active}</span>
+                <ProgressBar pct={share(a.active)} color="var(--accent)"/>
+                <span className="copilot-app-count" title={`${a.active} of ${licensed} licensed users`}>{share(a.active)}%</span>
               </div>
             ))}
           </div>
@@ -180,7 +179,7 @@ export function CopilotPage() {
               <option value="Inactive">Inactive {days}+ days</option>
               <option value="Never used">Never used</option>
             </select>
-            <ExportDropdown rows={users.map(u => ({ User: u.name, Email: u.upn ?? "", LastActivity: u.lastActivity ?? "", Apps: u.apps.join("; "), Status: u.status }))}
+            <ExportDropdown header rows={users.map(u => ({ User: u.name, Email: u.upn ?? "", LastActivity: u.lastActivity ?? "", Apps: u.apps.join("; "), Status: u.status }))}
               filename="copilot-usage.csv" scopeTotal={data.users?.length}/>
           </div>
         }>

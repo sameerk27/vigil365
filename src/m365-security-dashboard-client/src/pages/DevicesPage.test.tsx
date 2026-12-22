@@ -32,4 +32,12 @@ describe("DevicesPage", () => {
     expect(container.textContent).not.toContain("No managed devices found");
     expect(container.textContent).not.toMatch(/\d+(\.\d)?%/); // no compliance rate from a guessed total
   });
+
+  it("adds up versions into one row per platform", () => {
+    const mixed = { nonCompliant: 1, notCheckedIn: 0, totalDevices: 10, compliancePct: 90, nonCompliantDevices: [],
+      osBuckets: [{ os: "Windows", version: "11", count: 5 }, { os: "macOS", version: "15", count: 2 }, { os: "Windows", version: "10", count: 3 }] } as never;
+    const { getByText } = render(<DevicesPage devices={mixed} alerts={[]} mdeVulnerabilities={null} onAlertClick={vi.fn()}/>);
+    const row = getByText("80%").closest("tr");
+    expect(row?.textContent).toBe("Windows880%");
+  });
 });
