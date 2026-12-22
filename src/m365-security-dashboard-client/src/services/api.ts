@@ -228,8 +228,11 @@ export const wbApi = {
   async workbench(alertId: number, body: { assignedTo?: string; disposition?: string }): Promise<boolean> {
     try { const r = await apiFetch(`${apiBase}/api/alerts/${alertId}/workbench`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); return r.ok; } catch { return false; }
   },
+  /** Throws on failure: unreadable notes are not "no notes yet". */
   async listNotes(kind: "security" | "policy", targetId: string): Promise<import("./types").AlertNote[]> {
-    try { const r = await apiFetch(`${apiBase}/api/alert-notes/${kind}/${targetId}`); return r.ok ? await r.json() : []; } catch { return []; }
+    const r = await apiFetch(`${apiBase}/api/alert-notes/${kind}/${targetId}`);
+    if (!r.ok) throw new Error(`Notes request failed (${r.status})`);
+    return await r.json();
   },
   async addNote(kind: "security" | "policy", targetId: string, text: string): Promise<boolean> {
     try { const r = await apiFetch(`${apiBase}/api/alert-notes/${kind}/${targetId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) }); return r.ok; } catch { return false; }

@@ -81,7 +81,9 @@ export function ExportDropdown({ rows, filename: baseName, scopeTotal, header = 
           }}><Download size={13}/> {partial ? `Export visible rows (${rows.length})` : "Export CSV"}</button>
           <hr/>
           <button role="menuitem" onClick={() => {
-            copyToClipboard(rows).then(() => { showToast("Copied JSON to clipboard"); setOpen(false); });
+            copyToClipboard(rows).then(() => showToast("Copied JSON to clipboard"),
+              () => showToast("Copy failed — clipboard unavailable", "error"));
+            setOpen(false);
           }}><Copy size={13}/> Copy as JSON</button>
         </div>
       )}
@@ -572,15 +574,20 @@ export function DetailModal({ title, subtitle, onClose, portalUrl, portalLabel, 
   children: React.ReactNode;
 }) {
   const panelRef = React.useRef<HTMLDivElement>(null);
+  // Callers pass a new onClose on every render, and the app renders every second
+  // (the refresh countdown). Depending on it re-ran the effect below each time, which
+  // moved focus to Close: dropdowns shut and typing stopped mid-word.
+  const closeRef = React.useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
     // Move focus into the dialog, and trap Tab within it.
     panel?.querySelector<HTMLElement>("button, a, input, select, [tabindex]")?.focus();
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { onClose(); return; }
+      if (e.key === "Escape") { closeRef.current(); return; }
       if (e.key === "Tab" && panel) {
-        const focusable = panel.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+        const focusable = panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
         if (focusable.length === 0) return;
         const first = focusable[0], last = focusable[focusable.length - 1];
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -589,7 +596,7 @@ export function DetailModal({ title, subtitle, onClose, portalUrl, portalLabel, 
     };
     window.addEventListener("keydown", handler);
     return () => { window.removeEventListener("keydown", handler); previouslyFocused?.focus?.(); };
-  }, [onClose]);
+  }, []);
   return (
     <div className="detail-modal-backdrop" onClick={onClose}>
       <div className="detail-modal" ref={panelRef} onClick={e => e.stopPropagation()}
@@ -643,7 +650,7 @@ export function InfoRow({ label, value, tone }: { label: string; value: React.Re
 
 // ─── Triage section: assignment + disposition + analyst notes ─────────────────
 // Local workbench state only — nothing here writes to Microsoft 365.
-export function TriageSection({ kind, targetId, assignedTo, disposition, showDisposition = false, showNotes = true, onNoteAdded }: {
+export function TriageSection({ kind, targetId, assignedTo, disposition, showDisposition = false, showNotes = true, onNoteAdded, onSaved }: {
   kind: "security" | "policy";
   targetId: string;
   assignedTo?: string | null;
@@ -651,12 +658,15 @@ export function TriageSection({ kind, targetId, assignedTo, disposition, showDis
   showDisposition?: boolean;
   showNotes?: boolean;
   onNoteAdded?: () => void;
+  /** Told what was saved, so the list behind the popup shows it without a refresh. */
+  onSaved?: (change: { assignedTo?: string | null; disposition?: string | null }) => void;
 }) {
   const { email: myEmail, canMutate } = useAuth();
   const [curAssignee, setCurAssignee] = useState<string | null>(assignedTo ?? null);
   const [curDisposition, setCurDisposition] = useState<string | null>(disposition ?? null);
   const [assignInput, setAssignInput] = useState("");
   const [notes, setNotes] = useState<AlertNote[] | null>(null);
+  const [notesFailed, setNotesFailed] = useState(false);
   const [noteText, setNoteText] = useState("");
   const [busy, setBusy] = useState<string | false>(false);
 
@@ -664,8 +674,8 @@ export function TriageSection({ kind, targetId, assignedTo, disposition, showDis
     setCurAssignee(assignedTo ?? null);
     setCurDisposition(disposition ?? null);
     let cancelled = false;
-    setNotes(null);
-    wbApi.listNotes(kind, targetId).then(n => { if (!cancelled) setNotes(n); });
+    setNotes(null); setNotesFailed(false); setNoteText(""); setAssignInput("");
+    wbApi.listNotes(kind, targetId).then(n => { if (!cancelled) setNotes(n); }).catch(() => { if (!cancelled) setNotesFailed(true); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, targetId]);
@@ -676,15 +686,21 @@ export function TriageSection({ kind, targetId, assignedTo, disposition, showDis
       ? await acApi.assign(targetId, to)
       : await wbApi.workbench(Number(targetId), { assignedTo: to });
     setBusy(false);
-    if (ok) { setCurAssignee(to || null); setAssignInput(""); showToast(to ? `Assigned to ${to}` : "Unassigned"); }
+    if (ok) { setCurAssignee(to || null); setAssignInput(""); onSaved?.({ assignedTo: to || null }); showToast(to ? `Assigned to ${to}` : "Unassigned"); }
     else showToast("Assignment failed", "error");
+  };
+
+  const assignTyped = () => {
+    const to = assignInput.trim().toLowerCase();
+    if (/^\S+@\S+$/.test(to)) doAssign(to);
+    else showToast("Enter a full email address to assign this alert", "error");
   };
 
   const doDisposition = async (d: string) => {
     setBusy("disposition");
     const ok = await wbApi.workbench(Number(targetId), { disposition: d });
     setBusy(false);
-    if (ok) { setCurDisposition(d || null); showToast(d ? `Marked ${d.replace("_", " ")}` : "Disposition cleared"); }
+    if (ok) { setCurDisposition(d || null); onSaved?.({ disposition: d || null }); showToast(d ? `Marked ${d.replace("_", " ")}` : "Disposition cleared"); }
     else showToast("Could not update disposition", "error");
   };
 
@@ -694,7 +710,10 @@ export function TriageSection({ kind, targetId, assignedTo, disposition, showDis
     setBusy("note");
     const ok = await wbApi.addNote(kind, targetId, t);
     setBusy(false);
-    if (ok) { setNoteText(""); setNotes(await wbApi.listNotes(kind, targetId)); onNoteAdded?.(); }
+    if (ok) {
+      setNoteText(""); showToast("Note added"); onNoteAdded?.();
+      try { setNotes(await wbApi.listNotes(kind, targetId)); setNotesFailed(false); } catch { setNotesFailed(true); }
+    }
     else showToast("Could not add note", "error");
   };
 
@@ -718,7 +737,10 @@ export function TriageSection({ kind, targetId, assignedTo, disposition, showDis
               placeholder="assign by email…" value={assignInput}
               disabled={!!busy}
               onChange={e => setAssignInput(e.target.value)}
-              onKeyDown={e => { if (e.key === "Enter" && assignInput.includes("@")) doAssign(assignInput.trim().toLowerCase()); }}/>
+              onKeyDown={e => { if (e.key === "Enter" && assignInput.trim()) assignTyped(); }}/>
+            {assignInput.trim() && (
+              <button className="btn-export" data-inline-style="inline-aabab229b1" disabled={!!busy} onClick={assignTyped}>{busy === "assign_other" ? "Working..." : "Assign"}</button>
+            )}
           </span>
         )}
       </div>
@@ -743,7 +765,9 @@ export function TriageSection({ kind, targetId, assignedTo, disposition, showDis
           renders the notes. The add-note input below stays available either way. */}
       {showNotes && <>
       <div className="dm-section-hdr" data-inline-style="inline-f2fecb34dc"><MessageSquare size={13} data-inline-style="inline-8c3ae5ba57"/>Notes {notes ? `(${notes.length})` : ""}</div>
-      {notes === null ? (
+      {notesFailed ? (
+        <div data-inline-style="inline-508bfb429b">Notes could not be loaded. Close this alert and open it again to retry.</div>
+      ) : notes === null ? (
         <div data-inline-style="inline-508bfb429b">Loading notes…</div>
       ) : notes.length === 0 ? (
         <div data-inline-style="inline-508bfb429b">No notes yet.</div>
@@ -776,10 +800,11 @@ export function TriageSection({ kind, targetId, assignedTo, disposition, showDis
 }
 
 // ─── Alert Detail Modal ───────────────────────────────────────────────────────
-export function AlertDetailModal({ alert, allAlerts, onSelectAlert, onClose }: {
+export function AlertDetailModal({ alert, allAlerts, onSelectAlert, onSaved, onClose }: {
   alert: SecurityAlert;
   allAlerts?: SecurityAlert[];
   onSelectAlert?: (a: SecurityAlert) => void;
+  onSaved?: (id: number, change: { assignedTo?: string | null; disposition?: string | null }) => void;
   onClose: () => void;
 }) {
   const sevTone: Tone = alert.severity === "Critical" || alert.severity === "High" ? "error"
@@ -847,7 +872,8 @@ export function AlertDetailModal({ alert, allAlerts, onSelectAlert, onClose }: {
         <Badge label={alert.isResolved ? "Resolved" : "Active"} tone={alert.isResolved ? "good" : "error"}/>
       </div>
       <TriageSection kind="security" targetId={String(alert.id)}
-        assignedTo={alert.assignedTo} disposition={alert.disposition} showDisposition/>
+        assignedTo={alert.assignedTo} disposition={alert.disposition} showDisposition
+        onSaved={change => onSaved?.(alert.id, change)}/>
       {entity && (
         <>
           <div className="dm-section-hdr">Related open alerts for {alert.userPrincipalName ? "this user" : "this device"}</div>

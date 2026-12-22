@@ -51,3 +51,44 @@ test('Overview fits a narrow window', async ({ page }) => {
   const cut = await page.locator('.ov-kpi, .svc-tile, .ov-split-2 > .card, .ov-split-3 > .card').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent));
   expect(cut).toEqual([]);
 });
+
+// The app redraws every second. Each redraw used to move focus to the popup's Close
+// button, so a dropdown shut and typing stopped before either could be used.
+test('an alert can be triaged and given a note, and the queue shows it', async ({ page }) => {
+  await start(page);
+  const saved: unknown[] = [];
+  const notes: object[] = [];
+  await page.route('**/api/alerts/9002/workbench', route => { saved.push(route.request().postDataJSON()); return route.fulfill({ json: {} }); });
+  await page.route('**/api/alert-notes/security/9002', route => {
+    if (route.request().method() === 'POST') notes.push({ id: 1, author: 'e2e@vigil365.test', createdAt: at(0), ...route.request().postDataJSON() });
+    return route.fulfill({ json: route.request().method() === 'POST' ? notes[0] : notes });
+  });
+  await page.goto('/#/incidents');
+  await page.locator('.queue-tbl tbody tr', { hasText: 'Exchange issue' }).click();
+  const popup = page.getByRole('dialog');
+
+  const note = popup.getByPlaceholder(/Add a note/);
+  await note.click();
+  await page.keyboard.type('Checked with', { delay: 120 });
+  await page.waitForTimeout(1500);
+  await page.keyboard.type(' the user');
+  await expect(note).toHaveValue('Checked with the user');
+  await page.keyboard.press('Enter');
+  await expect(popup.locator('.triage-note-text')).toHaveText('Checked with the user');
+
+  const disposition = popup.locator('.triage-row', { hasText: 'Disposition' }).locator('select');
+  await disposition.focus();
+  await page.waitForTimeout(1500);
+  await expect(disposition).toBeFocused();
+  await disposition.selectOption('escalated');
+  await expect(disposition).toHaveValue('escalated');
+  await popup.getByRole('button', { name: 'Assign to me' }).click();
+  await expect(popup.locator('.triage-value').first()).toHaveText('e2e@vigil365.test');
+  expect(saved).toEqual([{ disposition: 'escalated' }, { assignedTo: 'e2e@vigil365.test' }]);
+
+  // Closing and reopening shows what was saved without waiting for a refresh.
+  await page.keyboard.press('Escape');
+  await expect(popup).toBeHidden();
+  await page.locator('.queue-tbl tbody tr', { hasText: 'Exchange issue' }).click();
+  await expect(disposition).toHaveValue('escalated');
+});

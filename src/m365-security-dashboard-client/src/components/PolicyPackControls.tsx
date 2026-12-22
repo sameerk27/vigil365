@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import { apiBase, apiFetch, useAuth, isMspMode } from "../services/api";
 import { showInstallToast } from "../services/toast";
-import { confirmAction } from "../services/confirm";
+import { chooseAction } from "../services/confirm";
 
 type ImportResult = {
   importedCount: number;
@@ -33,12 +33,13 @@ export function PolicyPackControls({ onChanged }: { onChanged: () => void | Prom
   const mayImport = !isMspMode() || isAdmin;
 
   const exportPack = async () => {
-    const includeRecipients = await confirmAction({
+    const includeRecipients = await chooseAction({
       title: "Include notification recipients?",
       message: "Policy packs are often shared or committed to a repository. Notification email addresses are stripped by default. Include them only if this is a backup for your own organisation.",
       confirmLabel: "Include recipients",
       cancelLabel: "Strip recipients",
     });
+    if (includeRecipients === null) return;
     setBusy(true);
     try {
       const r = await apiFetch(`${apiBase}/api/alert-policies/export?includeRecipients=${includeRecipients}`);
@@ -75,12 +76,13 @@ export function PolicyPackControls({ onChanged }: { onChanged: () => void | Prom
       ? (pack as { policies: unknown[] }).policies.length : 0;
     if (count === 0) { showInstallToast("No policies found in that file", "error"); return; }
 
-    const update = await confirmAction({
+    const update = await chooseAction({
       title: `Import ${count} polic${count === 1 ? "y" : "ies"}?`,
       message: "Policies are matched by name. Choose whether policies that already exist here should be overwritten with the pack's settings, or left exactly as they are.",
       confirmLabel: "Overwrite existing",
       cancelLabel: "Keep existing",
     });
+    if (update === null) return;
 
     setBusy(true); setResult(null);
     try {

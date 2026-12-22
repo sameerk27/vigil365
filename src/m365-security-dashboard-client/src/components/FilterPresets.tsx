@@ -42,7 +42,7 @@ export function FilterPresets({ pageKey, filters, onLoad }: {
         <>
           <input value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === "Enter" && save()}
             placeholder="Preset name…" className="filter-sel" data-inline-style="inline-0369655445" autoFocus />
-          <button className="btn-apply" data-inline-style="inline-704cb99853" onClick={save}>Save</button>
+          <button className="btn-apply" data-inline-style="inline-704cb99853" disabled={!name.trim()} onClick={save}>Save</button>
           <button className="btn-export" aria-label="Cancel saving preset" onClick={() => setSaving(false)}><X size={13}/></button>
         </>
       ) : (

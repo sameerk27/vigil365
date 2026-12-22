@@ -137,7 +137,8 @@ export function UserManagementPage() {
       });
       if (r.ok) { showInstallToast(`${u.email} is now ${role}`); await load(); }
       else { const e = await r.json().catch(() => ({})); showInstallToast(e.error ?? "Could not change role", "error"); }
-    } finally { setBusy(null); }
+    } catch { showInstallToast("Could not reach the API. Nothing was changed.", "error"); }
+    finally { setBusy(null); }
   };
 
   const removeUser = async (u: ManagedUser) => {
@@ -153,7 +154,8 @@ export function UserManagementPage() {
       const r = await apiFetch(`${apiBase}/api/admin/users/${encodeURIComponent(u.email)}`, { method: "DELETE" });
       if (r.ok) { showInstallToast(`Removed ${u.email}`); await load(); }
       else { const e = await r.json().catch(() => ({})); showInstallToast(e.error ?? "Could not remove user", "error"); }
-    } finally { setBusy(null); }
+    } catch { showInstallToast("Could not reach the API. Nothing was changed.", "error"); }
+    finally { setBusy(null); }
   };
 
   const addUser = async () => {
@@ -176,7 +178,8 @@ export function UserManagementPage() {
         const e = await r.json().catch(() => ({}));
         showInstallToast(e.error ?? "Could not add user", "error");
       }
-    } finally { setAdding(false); }
+    } catch { showInstallToast("Could not reach the API. Nothing was changed.", "error"); }
+    finally { setAdding(false); }
   };
 
   const sendInvite = async (u: ManagedUser) => {
@@ -185,7 +188,8 @@ export function UserManagementPage() {
       const r = await apiFetch(`${apiBase}/api/admin/users/${encodeURIComponent(u.email)}/invite`, { method: "POST" });
       if (r.ok) showInstallToast(`Invite email sent to ${u.email}`);
       else { const e = await r.json().catch(() => ({})); showInstallToast(e.error ?? "Could not send invite", "error"); }
-    } finally { setBusy(null); }
+    } catch { showInstallToast("Could not reach the API. Nothing was changed.", "error"); }
+    finally { setBusy(null); }
   };
 
   const roleTone = (r: string): Tone => r === "Admin" ? "error" : r === "Analyst" ? "info" : "neutral";

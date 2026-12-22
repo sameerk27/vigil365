@@ -722,7 +722,8 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
         )}
         </main>
       </div>
-      {selectedAlert&&<AlertDetailModal alert={selectedAlert} allAlerts={allAlerts} onSelectAlert={setSelectedAlert} onClose={()=>setSelectedAlert(null)}/>}
+      {selectedAlert&&<AlertDetailModal alert={selectedAlert} allAlerts={allAlerts} onSelectAlert={setSelectedAlert}
+        onSaved={(id, change) => setAllAlerts(prev => prev.map(a => a.id === id ? { ...a, ...change } as SecurityAlert : a))} onClose={()=>setSelectedAlert(null)}/>}
       <GlobalSearch open={searchOpen} onClose={() => setSearchOpen(false)} alerts={allAlerts}
         pages={searchPages} onOpenAlert={a => setSelectedAlert(a)} onNavigatePage={setPage}/>
     </div>

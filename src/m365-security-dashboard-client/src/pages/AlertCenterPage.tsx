@@ -5,7 +5,7 @@ import { acApi, recApi, wbApi, useAuth, crossNavigate, consumeNavTab, getSelecte
 import { showToast, showInstallToast } from "../services/toast";
 import { routingApi, queueApi, type TenantRouting } from "../services/tenants";
 import { confirmAction } from "../services/confirm";
-import { DetailField, Card, Badge, EmptyState, ExportDropdown, CopyButton, LoadingSkeleton, TriageSection, SeverityFilter, InlineError, StateMessage, SortTh, KpiTile, SevMark } from "../components/SharedComponents";
+import { DetailModal, DetailField, Card, Badge, EmptyState, ExportDropdown, CopyButton, LoadingSkeleton, TriageSection, SeverityFilter, InlineError, StateMessage, SortTh, KpiTile, SevMark } from "../components/SharedComponents";
 import { CollectionStatusBanner } from "../components/CollectionStatusBanner";
 import { CollectionRunHistory } from "../components/CollectionRunHistory";
 import { AlertMetricsTab } from "../components/AlertMetricsTab";
@@ -28,16 +28,18 @@ export const fmtStatus = (s: string) => STATUS_LABELS[s] ?? s.replace(/_/g, " ")
 
 type AcTab = "alerts" | "policies" | "templates" | "baseline" | "notifications" | "metrics" | "suppression" | "runs";
 
-export const POLICY_TEMPLATES_CATALOG = [
+// Each template must watch what its description says: a metric ComputeMetricsAsync
+// counts, or an audit activity. There is no metric for insider risk or for email alone.
+export const POLICY_TEMPLATES_CATALOG: (Pick<AlertPolicy, "name" | "threshold" | "severity" | "category"> &
+  { desc: string; metric?: string; activityPattern?: string })[] = [
   { name: "Critical Alerts Monitor",   desc: "Triggers when any critical security alert is detected",              metric: "criticalAlertCount", threshold: 1, severity: "Critical" as const, category: "identity"   as const },
-  { name: "MFA Coverage Drop",         desc: "Triggers when more than 5 users are missing MFA",                   metric: "mfaMissingCount",    threshold: 5, severity: "High"     as const, category: "identity"   as const },
+  { name: "MFA Coverage Drop",         desc: "Triggers when 5 or more users are missing MFA" ,                   metric: "mfaMissingCount",    threshold: 5, severity: "High"     as const, category: "identity"   as const },
   { name: "Risky User Detected",       desc: "Triggers immediately when any user is marked as risky",             metric: "riskyUsersCount",    threshold: 1, severity: "High"     as const, category: "identity"   as const },
   { name: "Device Compliance Breach",  desc: "Triggers when non-compliant devices are found",                     metric: "nonCompliantCount",  threshold: 1, severity: "Medium"   as const, category: "devices"    as const },
-  { name: "Email Threat Surge",        desc: "Triggers when high-priority email alerts exceed threshold",          metric: "highAlertCount",     threshold: 3, severity: "High"     as const, category: "email"      as const },
+  { name: "High-Severity Surge",       desc: "Triggers when 3 or more high-severity alerts are open",             metric: "highAlertCount",     threshold: 3, severity: "High"     as const, category: "identity"   as const },
   { name: "Stale Device",             desc: "Triggers when devices haven't checked in for 30+ days",             metric: "staleDeviceCount",   threshold: 1, severity: "Medium"   as const, category: "devices"    as const },
-  { name: "Sign-in Anomaly",          desc: "Triggers when failed sign-ins spike above threshold",               metric: "alertCount",         threshold: 10,severity: "High"     as const, category: "identity"   as const },
-  { name: "Insider Risk Alert",       desc: "Triggers on any insider risk management alert",                     metric: "alertCount",         threshold: 1, severity: "High"     as const, category: "compliance" as const },
-  { name: "Admin Role Change",        desc: "Tracks privileged role assignments via audit log",                  metric: "alertCount",         threshold: 1, severity: "Medium"   as const, category: "identity"   as const },
+  { name: "Failed Sign-in Surge",      desc: "Triggers when 10 or more failed sign-ins are open",                 metric: "failedSignInCount",  threshold: 10,severity: "High"     as const, category: "identity"   as const },
+  { name: "Admin Role Change",         desc: "Triggers when someone is added to a directory role",                activityPattern: "Add member to role", threshold: 1, severity: "Medium" as const, category: "identity" as const },
 ];
 
 // Delegates to the shared app-wide severity mapping (services/utils.sevTone).
@@ -55,10 +57,12 @@ function statusTone(s: string): Tone {
 
 function AlertEvidenceTimeline({ alert, noteVersion }: { alert: TriggeredAlert; noteVersion: number }) {
   const [notes, setNotes] = useState<import("../services/types").AlertNote[] | null>(null);
+  const [notesFailed, setNotesFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    wbApi.listNotes("policy", alert.id).then(items => { if (!cancelled) setNotes(items); });
+    wbApi.listNotes("policy", alert.id).then(items => { if (!cancelled) { setNotes(items); setNotesFailed(false); } })
+      .catch(() => { if (!cancelled) setNotesFailed(true); });
     return () => { cancelled = true; };
   }, [alert.id, noteVersion]);
 
@@ -76,6 +80,7 @@ function AlertEvidenceTimeline({ alert, noteVersion }: { alert: TriggeredAlert; 
   return (
     <section className="alert-evidence-timeline" aria-label="Alert evidence timeline">
       <div className="dm-section-hdr">Evidence timeline</div>
+      {notesFailed && <div className="evidence-event-detail">Notes could not be loaded. Close this alert and open it again to retry.</div>}
       {events.map((event, index) => (
         <div className="evidence-event" key={`${event.kind}-${event.at}-${index}`}>
           <span className={`evidence-dot evidence-${event.kind}`} aria-hidden="true"/>
@@ -88,6 +93,33 @@ function AlertEvidenceTimeline({ alert, noteVersion }: { alert: TriggeredAlert; 
     </section>
   );
 }
+
+// Seeded rules store "high", ones saved here "High". A select matches exactly, so the
+// form showed its first choice, Critical, for every seeded rule.
+const sevTitle = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+
+type MetricOption = { value: string; label: string };
+/** What AlertEvaluator.ComputeMetricsAsync counts. Its expiredLicenseCount is always 0, so it is not offered. */
+const METRIC_OPTIONS: MetricOption[] = [
+  { value: "alertCount", label: "Open alerts" },
+  { value: "criticalAlertCount", label: "Open critical security alerts" },
+  { value: "highAlertCount", label: "Open high-severity alerts" },
+  { value: "riskyUsersCount", label: "Risky users" },
+  { value: "mfaMissingCount", label: "Users missing MFA" },
+  { value: "failedSignInCount", label: "Failed sign-ins" },
+  { value: "nonCompliantCount", label: "Non-compliant devices" },
+  { value: "staleDeviceCount", label: "Devices not checked in" },
+  { value: "serviceIssueCount", label: "Active M365 service issues" },
+];
+/** What AlertEvaluator.GetTrendValue can compare with history. Anything else reads as 0 and never fires. */
+const TREND_OPTIONS: MetricOption[] = [
+  { value: "criticalAlertCount", label: "Critical alerts" },
+  { value: "highAlertCount", label: "High-severity alerts" },
+  { value: "riskyUsersCount", label: "Risky users" },
+  { value: "nonCompliantDevicesCount", label: "Non-compliant devices" },
+  { value: "complianceIssuesCount", label: "Compliance issues" },
+  { value: "secureScorePct", label: "Secure Score percentage" },
+];
 
 function PolicyModal({ policy, clientOnly, onSave, onClose }: {
   policy: Partial<AlertPolicy> | null;
@@ -102,13 +134,10 @@ function PolicyModal({ policy, clientOnly, onSave, onClose }: {
   });
   const set = (k: keyof AlertPolicy, v: unknown) => setForm(f => ({ ...f, [k]: v }));
 
-  const metricOptions: Record<string, { label: string; value: string }[]> = {
-    identity:   [{ label: "Critical alert count", value: "criticalAlertCount" }, { label: "Risky users", value: "riskyUsersCount" }, { label: "MFA missing count", value: "mfaMissingCount" }, { label: "High alert count", value: "highAlertCount" }],
-    devices:    [{ label: "Non-compliant count", value: "nonCompliantCount" }, { label: "Stale device count", value: "staleDeviceCount" }],
-    email:      [{ label: "High alert count", value: "highAlertCount" }, { label: "Critical alert count", value: "criticalAlertCount" }],
-    compliance: [{ label: "Alert count", value: "alertCount" }],
-    licenses:   [{ label: "Expired license count", value: "expiredLicenseCount" }],
-  };
+  // Whatever the rule already watches stays listed, so an edit never shows a blank
+  // choice for it or swaps it for another.
+  const withCurrent = (options: MetricOption[]) => !form.metric || options.some(o => o.value === form.metric)
+    ? options : [...options, { value: form.metric, label: form.metric }];
 
   const kind = form.kind ?? "metric";
 
@@ -121,6 +150,7 @@ function PolicyModal({ policy, clientOnly, onSave, onClose }: {
     const baselineMultiplier = Number(form.baselineMultiplier ?? 3);
     const baselineDays = Number(form.baselineDays ?? 30);
     return {
+      ...(form as AlertPolicy), // keeps what the form does not show, such as the re-notify delay
       id: form.id ?? crypto.randomUUID(),
       name: form.name?.trim() ?? "",
       enabled: form.enabled ?? true,
@@ -130,14 +160,14 @@ function PolicyModal({ policy, clientOnly, onSave, onClose }: {
         ? `Activity "${form.activityPattern?.trim() ?? ""}" ≥ ${threshold} in ${windowMinutes}m`
         : kind === "anomaly"
         ? `${form.metric} ≥ ${threshold} and ≥ ${baselineMultiplier}× ${baselineDays}d baseline`
-        : (form.condition ?? `${form.metric} >= ${threshold}`),
+        : `${METRIC_OPTIONS.find(o => o.value === form.metric)?.label ?? form.metric} ≥ ${threshold}`,
       metric: kind === "activity" ? "" : (form.metric ?? "criticalAlertCount"),
       activityPattern: kind === "activity" ? (form.activityPattern?.trim() ?? "") : null,
       windowMinutes,
       baselineMultiplier,
       baselineDays,
       threshold,
-      severity: form.severity ?? "Medium",
+      severity: sevTitle(form.severity ?? "Medium") as AlertPolicy["severity"],
       notifyEmail: form.notifyEmail ?? "",
       tenantId: form.tenantId ?? null,
       createdAt: form.createdAt ?? new Date().toISOString(),
@@ -149,6 +179,7 @@ function PolicyModal({ policy, clientOnly, onSave, onClose }: {
   const handleSave = () => {
     if (!form.name?.trim()) { showToast("Rule name is required", "error"); return; }
     if (kind === "activity" && !form.activityPattern?.trim()) { showToast("Activity pattern is required for activity policies", "error"); return; }
+    if (kind !== "activity" && !form.metric) { showToast("Choose a metric to watch", "error"); return; }
     onSave(buildDraft());
   };
 
@@ -214,9 +245,7 @@ function PolicyModal({ policy, clientOnly, onSave, onClose }: {
                 <label className="policy-label">Trend Metric to Watch</label>
                 <select aria-label="Trend Metric to Watch" className="policy-input" value={form.metric ?? ""} onChange={e => set("metric", e.target.value)}>
                   <option value="">Select metric…</option>
-                  {(metricOptions[form.category ?? "identity"] ?? []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  <option value="complianceIssuesCount">Compliance issues</option>
-                  <option value="secureScorePct">Secure score percentage</option>
+                  {withCurrent(TREND_OPTIONS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
               <div className="policy-field">
@@ -238,7 +267,7 @@ function PolicyModal({ policy, clientOnly, onSave, onClose }: {
                 <label className="policy-label">Metric to Watch</label>
                 <select aria-label="Metric to Watch" className="policy-input" value={form.metric ?? ""} onChange={e => set("metric", e.target.value)}>
                   <option value="">Select metric…</option>
-                  {(metricOptions[form.category ?? "identity"] ?? []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  {withCurrent(METRIC_OPTIONS).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
               <div className="policy-field">
@@ -249,7 +278,7 @@ function PolicyModal({ policy, clientOnly, onSave, onClose }: {
           )}
           <div className="policy-field">
             <label className="policy-label">Severity</label>
-            <select aria-label="Severity" className="policy-input" value={form.severity ?? "Medium"} onChange={e => set("severity", e.target.value)}>
+            <select aria-label="Severity" className="policy-input" value={sevTitle(form.severity ?? "Medium")} onChange={e => set("severity", e.target.value)}>
               <option value="Critical">Critical</option>
               <option value="High">High</option>
               <option value="Medium">Medium</option>
@@ -719,19 +748,23 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
 
   const snooze = async (id: string, durationHours: 4 | 24 | 168) => {
     if (await acApi.snooze(id, durationHours)) { showToast(`Snoozed for ${durationHours}h`); await onChanged(); }
+    else showToast("Could not snooze the alert", "error");
   };
 
   const unsnooze = async (id: string) => {
     if (await acApi.unsnooze(id)) { showToast("Snooze cleared"); await onChanged(); }
+    else showToast("Could not clear the snooze", "error");
   };
 
   const handleSavePolicy = async (p: AlertPolicy) => {
     const exists = policies.some(x => x.id === p.id);
     // MSP: a policy drafted as "this client only" is created in the selected tenant's scope.
     const res = exists ? await acApi.updatePolicy(p) : await acApi.createPolicy(p, p.tenantId ? "tenant" : "default");
+    // A refused save keeps the form open: closing it threw the edits away.
+    if (!res.ok) { showToast(res.error ?? "Could not save the rule", "error"); return; }
     setShowModal(false);
-    if (res.ok) { showToast("Rule saved"); await onChanged(); }
-    else showToast(res.error ?? "Failed to save policy", "error");
+    showToast("Rule saved");
+    await onChanged();
   };
 
   const handleDeletePolicy = async (id: string) => {
@@ -762,7 +795,9 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
     setEditPolicy({
       name: t.name,
       category: t.category,
-      metric: t.metric,
+      kind: t.activityPattern ? "activity" : "metric",
+      metric: t.metric ?? "",
+      activityPattern: t.activityPattern,
       threshold: t.threshold,
       severity: t.severity,
       condition: t.desc,
@@ -785,14 +820,7 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
         />
       )}
       {selectedTriggered && (
-        <div className="detail-modal-backdrop" onClick={() => setSelectedTriggered(null)}>
-          <div className="detail-modal" onClick={e => e.stopPropagation()}
-            role="dialog" aria-modal="true" aria-label={selectedTriggered.policyName}>
-            <div className="detail-modal-hdr">
-              <div className="dm-title">{selectedTriggered.policyName}</div>
-              <button className="modal-close" onClick={() => setSelectedTriggered(null)} aria-label="Close"><X size={16}/></button>
-            </div>
-            <div className="detail-modal-body">
+        <DetailModal title={selectedTriggered.policyName} onClose={() => setSelectedTriggered(null)}>
               <DetailField label="Rule ID" value={selectedTriggered.policyId} copy/>
               <DetailField label="Severity" value={selectedTriggered.severity.charAt(0).toUpperCase() + selectedTriggered.severity.slice(1)}/>
               <DetailField label="Category" value={policyCategoryLabel(selectedTriggered.category)}/>
@@ -807,7 +835,7 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
                <AlertEvidenceTimeline alert={selectedTriggered} noteVersion={noteVersion}/>
                {/* Triage is the primary action — it comes before the entity list,
                    never below it (a long entity list buried it off-screen). */}
-               <TriageSection kind="policy" targetId={selectedTriggered.id} assignedTo={selectedTriggered.assignedTo} showNotes={false} onNoteAdded={() => setNoteVersion(v => v + 1)}/>
+               <TriageSection kind="policy" targetId={selectedTriggered.id} assignedTo={selectedTriggered.assignedTo} showNotes={false} onNoteAdded={() => setNoteVersion(v => v + 1)} onSaved={() => { onChanged(); }}/>
               {selectedTriggered.affectedEntities && (() => {
                 try {
                   const parsed = JSON.parse(selectedTriggered.affectedEntities) as {
@@ -906,12 +934,7 @@ export function AlertCenterPage({ policies, triggeredAlerts, onChanged, deepLink
                 }
                 return null;
               })()}
-            </div>
-            <div className="detail-modal-footer">
-              <button className="dm-close-btn" onClick={() => setSelectedTriggered(null)}>Close</button>
-            </div>
-          </div>
-        </div>
+        </DetailModal>
       )}
 
       {/* Inner tabs — segmented pill control (design README §"eight inner tabs"). */}

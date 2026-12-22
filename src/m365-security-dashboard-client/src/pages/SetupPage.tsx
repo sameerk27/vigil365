@@ -93,7 +93,8 @@ export function SetupPage({ overview }: { overview?: Overview | null }) {
         setResult({ ok: false, msg: `Saved, but the connection test failed: ${d.testError ?? "unknown error"}` });
         await loadStatus();
       }
-    } finally { setSaving(false); }
+    } catch { setResult({ ok: false, msg: "Could not reach the API. Nothing was saved." }); }
+    finally { setSaving(false); }
   };
 
   const field = (label: string, value: string, set: (v: string) => void, placeholder: string, type = "text", copyable = false, error?: string) => (

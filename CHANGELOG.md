@@ -123,6 +123,18 @@ version lives in exactly two places — the API's `<Version>` and the client's
   history table reads as a zebra data grid. No change to the figures, exports or behaviour.
 
 ### Fixed
+- **Alerts can be triaged and given notes again.** The app redraws every second, and each redraw moved the
+  cursor to the popup's Close button, which shut dropdowns and stopped typing. This affected every details
+  popup. A saved disposition or owner now also shows in the queue straight away, and a typed owner has an
+  Assign button.
+- **Editing a rule shows its real severity.** The form showed Critical for most rules. Editing also no longer
+  resets the re-notify delay, leaves an old threshold in the description, or loses your edits if the save fails.
+- **Rules offer only metrics that work.** "Expired licence count", and "MFA missing" for spike rules, could never
+  fire. The sign-in and admin-role templates counted every open alert; they now watch what they say. The insider
+  risk template is gone, as there is no such metric, and "Email Threat Surge" is now "High-Severity Surge".
+  Rules already made from these templates are unchanged: check them, or delete and re-apply.
+- **An import or export of rules can be cancelled.** Escape used to go ahead with it.
+- Failed snoozes, note loads, clipboard copies and user changes now say so.
 - **Open alerts no longer go missing.** The app loaded the newest 200 alerts, resolved ones included, so
   recently resolved alerts could push open ones out of the Alert Queue, Overview and badges. It now loads
   open alerts on their own (up to 1,000, and says so past that). Overview's severity counts cover them all.

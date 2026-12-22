@@ -17,21 +17,39 @@ export type ConfirmRequest = {
   cancelLabel?: string;
   /** Styles the confirm button as destructive. */
   danger?: boolean;
+  /** Both labelled buttons go ahead, so the dialog also needs a way out. Set by chooseAction. */
+  choice?: boolean;
 };
 
-let _requestConfirm: ((r: ConfirmRequest) => Promise<boolean>) | null = null;
+/** null = dismissed: only possible when `choice` is set. */
+export type ConfirmAnswer = boolean | null;
+
+let _requestConfirm: ((r: ConfirmRequest) => Promise<ConfirmAnswer>) | null = null;
 
 /** Ask the user to confirm. Resolves true when confirmed, false when cancelled. */
-export function confirmAction(request: ConfirmRequest): Promise<boolean> {
+export async function confirmAction(request: ConfirmRequest): Promise<boolean> {
+  return (await ask(request)) === true;
+}
+
+/**
+ * Ask which of two ways to go ahead. Resolves true for confirmLabel, false for
+ * cancelLabel, and null when the user backs out with Cancel, Escape or a click
+ * outside: the caller must then do nothing.
+ */
+export function chooseAction(request: ConfirmRequest): Promise<ConfirmAnswer> {
+  return ask({ ...request, choice: true });
+}
+
+function ask(request: ConfirmRequest): Promise<ConfirmAnswer> {
   if (!_requestConfirm) {
     // Host not mounted — fail closed rather than performing a destructive action.
     console.warn("Confirm system not initialized; denying action:", request.title);
-    return Promise.resolve(false);
+    return Promise.resolve(null);
   }
   return _requestConfirm(request);
 }
 
-export function registerConfirmHandler(handler: (r: ConfirmRequest) => Promise<boolean>): () => void {
+export function registerConfirmHandler(handler: (r: ConfirmRequest) => Promise<ConfirmAnswer>): () => void {
   _requestConfirm = handler;
   return () => { _requestConfirm = null; };
 }
