@@ -37,7 +37,8 @@ export function volumeChangePct(alerts: TriggeredAlert[], days: number, now = Da
 /** Mean hours from raised to resolved, for alerts resolved (by a person or automatically) in that window. */
 function mttr(alerts: TriggeredAlert[], from: number, to: number): { n: number; hours: number | null } {
   const spans = alerts
-    .filter(a => at(a.resolvedAt) > from && at(a.resolvedAt) <= to && at(a.resolvedAt) >= at(a.triggeredAt))
+    // An alert reopened by an older version still carries the time it was first resolved.
+    .filter(a => (a.status === "resolved" || a.status === "auto_resolved") && at(a.resolvedAt) > from && at(a.resolvedAt) <= to && at(a.resolvedAt) >= at(a.triggeredAt))
     .map(a => (at(a.resolvedAt) - at(a.triggeredAt)) / 3_600_000);
   return { n: spans.length, hours: spans.length ? spans.reduce((x, y) => x + y, 0) / spans.length : null };
 }

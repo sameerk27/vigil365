@@ -16,4 +16,25 @@ public sealed class GraphConfig
     public string? LoginInstance { get; set; }
     public string? BaseUrl { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>
+    /// Startup: puts the saved values over the ones from config. The addresses matter on a sovereign
+    /// cloud (GCC High, 21Vianet), which cannot be reached at the public ones.
+    /// </summary>
+    /// <param name="clientSecret">The decrypted secret, or null when none is stored or it can't be read.</param>
+    public void ApplyTo(GraphOptions options, string? clientSecret)
+    {
+        options.TenantId = TenantId;
+        options.ClientId = ClientId;
+        if (!string.IsNullOrWhiteSpace(clientSecret)) options.ClientSecret = clientSecret;
+
+        // The wizard always saves both addresses, so a saved public one may only be the form's default.
+        // It must not undo a sovereign address someone set in appsettings.
+        var defaults = new GraphOptions();
+        if (IsChosen(LoginInstance, defaults.LoginInstance)) options.LoginInstance = LoginInstance!;
+        if (IsChosen(BaseUrl, defaults.BaseUrl)) options.BaseUrl = BaseUrl!;
+    }
+
+    private static bool IsChosen(string? saved, string publicCloud) => !string.IsNullOrWhiteSpace(saved)
+        && !string.Equals(saved.Trim().TrimEnd('/'), publicCloud, StringComparison.OrdinalIgnoreCase);
 }

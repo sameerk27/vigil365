@@ -89,4 +89,19 @@ public sealed class TriggeredAlertWorkflowTests
         Assert.Equal(200, code);
         Assert.Equal(expected, (await ReloadAsync(h, alert.Id)).Status);
     }
+
+    [Fact]
+    public async Task Reopening_a_resolved_alert_clears_who_resolved_it_and_when()
+    {
+        var (h, alert) = await HarnessAsync("resolved", "bob@msp.test");
+        await using var _h = h;
+
+        var (code, _) = await h.SendAsync("POST", "/api/triggered-alerts/{id:guid}/reopen", Analyst, Contoso, routeValues: new { id = alert.Id });
+
+        Assert.Equal(200, code);
+        var row = await ReloadAsync(h, alert.Id);
+        Assert.Equal("new", row.Status);
+        Assert.Null(row.ResolvedAt);
+        Assert.Null(row.ResolvedBy);
+    }
 }

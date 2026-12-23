@@ -61,14 +61,16 @@ public sealed class GraphCollector(
                 {
                     var read = await graph.ReadCollectionAsync(source.Path, ct);
                     var returned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var added = new Dictionary<string, SecurityAlert>(StringComparer.OrdinalIgnoreCase);
+                    var upserted = 0;
                     foreach (var row in read.Items)
                     {
                         // A row the source does not keep is not an alert, and not "returned" either.
                         if (source.Keep is not null && !source.Keep(row)) continue;
                         var alert = source.Map(row);
                         if (alert.ExternalId is not null) returned.Add(alert.ExternalId);
-                        await UpsertAlertAsync(alert, ct);
-                        run.AlertsUpserted++;
+                        await UpsertAlertAsync(alert, added, ct);
+                        upserted++;
                     }
                     // Most feeds are filtered (non-compliant, unresolved, inside the
                     // lookback), so a row that stops coming back has cleared. Only a
@@ -78,13 +80,19 @@ public sealed class GraphCollector(
                         if (source.RemoveMissing) await RemoveMissingAsync(source, returned, ct);
                         else await ResolveMissingAsync(source, returned, ct);
                     }
+                    // Saved source by source, so rows the database refuses cost this source, not the run.
+                    await db.SaveChangesAsync(ct);
+                    run.AlertsUpserted += upserted;
                 }
                 catch (Exception ex)
                 {
+                    DiscardUnsaved(run);
                     run.SourceFailures++;
                     // Store an actionable sentence, not the raw Graph JSON — this
                     // string is what the Collection Health card and Runs view show.
-                    failures.Add((source.Name, GraphErrorHint.Describe(ex.Message, source.Name)));
+                    failures.Add((source.Name, ex is DbUpdateException
+                        ? "The data was read but could not be saved. See the server log."
+                        : GraphErrorHint.Describe(ex.Message, source.Name)));
                     logger.LogWarning(ex, "Graph source {SourceName} failed", source.Name);
                 }
             }
@@ -97,6 +105,7 @@ public sealed class GraphCollector(
             }
             catch (Exception ex)
             {
+                DiscardUnsaved(run);
                 run.SourceFailures++;
                 failures.Add(("Tenant audit events", GraphErrorHint.Describe(ex.Message, "Tenant audit events")));
                 logger.LogWarning(ex, "Tenant audit event collection failed");
@@ -149,6 +158,7 @@ public sealed class GraphCollector(
         }
         catch (Exception ex)
         {
+            DiscardUnsaved(run);
             run.Status = CollectionStatus.Failed;
             run.CompletedAt = DateTimeOffset.UtcNow;
             run.Error = ex.Message;
@@ -159,6 +169,18 @@ public sealed class GraphCollector(
             await db.SaveChangesAsync(CancellationToken.None);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Drops everything not yet saved except the run itself. A row the database refused would
+    /// otherwise fail every later save on this context, including the one that records the failure.
+    /// Saved rows stay tracked: the worker goes on to update the tenant's health row.
+    /// </summary>
+    private void DiscardUnsaved(CollectionRun run)
+    {
+        foreach (var entry in db.ChangeTracker.Entries().ToList())
+            if (entry.State != EntityState.Unchanged && !ReferenceEquals(entry.Entity, run))
+                entry.State = EntityState.Detached;
     }
 
     /// <summary>
@@ -256,8 +278,9 @@ public sealed class GraphCollector(
             new("Non-compliant devices", WithFilter("/v1.0/deviceManagement/managedDevices?$top=50", "complianceState eq 'noncompliant'"), M365ServiceArea.Intune, "NonCompliantDevice", MapNonCompliantDevice, IsNonCompliant),
             new("Devices not checked in", WithFilter("/v1.0/deviceManagement/managedDevices?$top=50", $"lastSyncDateTime lt {deviceCutoff}"), M365ServiceArea.Intune, "DeviceNotCheckedIn", MapDeviceNotCheckedIn),
             new("Defender incidents", "/v1.0/security/incidents?$top=50", M365ServiceArea.DefenderXdr, "Incident", MapDefenderIncident),
-            new("Defender alerts", "/v1.0/security/alerts_v2?$top=50", M365ServiceArea.DefenderXdr, "Alert", MapDefenderAlert),
-            new("Malware detections", WithFilter("/v1.0/security/alerts_v2?$top=50", "category eq 'Malware'"), M365ServiceArea.DefenderXdr, "MalwareDetection", MapMalwareDetection),
+            // Malware comes back from both reads. Each alert is stored once, or it counts twice in every total.
+            new("Defender alerts", "/v1.0/security/alerts_v2?$top=50", M365ServiceArea.DefenderXdr, "Alert", MapDefenderAlert, e => !IsMalware(e)),
+            new("Malware detections", WithFilter("/v1.0/security/alerts_v2?$top=50", "category eq 'Malware'"), M365ServiceArea.DefenderXdr, "MalwareDetection", MapMalwareDetection, IsMalware),
             new("Quarantined messages", _options.ExchangeQuarantinePath, M365ServiceArea.ExchangeOnline, "QuarantinedMessage", MapQuarantinedMessage),
             new("Mail flow issues", _options.MailFlowIssuesPath, M365ServiceArea.ExchangeOnline, "MailFlowIssue", MapMailFlowIssue),
             new("Service health issues", WithFilter("/v1.0/admin/serviceAnnouncement/issues?$top=50", "isResolved eq false"), M365ServiceArea.ServiceHealth, "ServiceHealthIssue", MapServiceHealth),
@@ -301,16 +324,19 @@ public sealed class GraphCollector(
         db.SecurityAlerts.RemoveRange(rows.Where(a => !returned.Contains(a.ExternalId!)));
     }
 
-    private async Task UpsertAlertAsync(SecurityAlert next, CancellationToken ct)
+    /// <param name="added">Rows this source has added but not saved. A query cannot see them, and Graph can
+    /// repeat a row when the list moves between two pages.</param>
+    private async Task UpsertAlertAsync(SecurityAlert next, Dictionary<string, SecurityAlert> added, CancellationToken ct)
     {
         var current = next.ExternalId is null
             ? null
-            : await db.SecurityAlerts.FirstOrDefaultAsync(a =>
+            : added.GetValueOrDefault(next.ExternalId) ?? await db.SecurityAlerts.FirstOrDefaultAsync(a =>
                 a.Service == next.Service && a.AlertType == next.AlertType && a.ExternalId == next.ExternalId, ct);
 
         if (current is null)
         {
             db.SecurityAlerts.Add(next);
+            if (next.ExternalId is not null) added[next.ExternalId] = next;
             return;
         }
 
@@ -407,13 +433,13 @@ public sealed class GraphCollector(
     {
         Service = service,
         AlertType = type,
-        ExternalId = externalId,
+        ExternalId = TextLimits.TruncateOrNull(externalId, 256),
         Severity = severity,
-        Title = title,
-        Description = description,
-        UserPrincipalName = user,
-        DeviceName = device,
-        PortalUrl = url,
+        Title = TextLimits.Ellipsize(title, 512),
+        Description = description is null ? null : TextLimits.Ellipsize(description, 4000),
+        UserPrincipalName = TextLimits.TruncateOrNull(user, 320),
+        DeviceName = TextLimits.TruncateOrNull(device, 256),
+        PortalUrl = url is { Length: > 2048 } ? null : url, // half a link opens the wrong page
         DetectedAt = detected,
         LastUpdatedAt = DateTimeOffset.UtcNow,
         IsResolved = isResolved,
@@ -542,6 +568,9 @@ public sealed class GraphCollector(
     private static bool IsNonCompliant(JsonElement row) =>
         row.TryGetProperty("complianceState", out var cs) && cs.ValueKind == JsonValueKind.String &&
         string.Equals(cs.GetString(), "noncompliant", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsMalware(JsonElement row) =>
+        string.Equals(Text(row, "category"), "Malware", StringComparison.OrdinalIgnoreCase);
 
     // A guest's MFA is set up in their home organisation, so the Posture check leaves guests out too.
     private static bool IsNotGuest(JsonElement row) =>

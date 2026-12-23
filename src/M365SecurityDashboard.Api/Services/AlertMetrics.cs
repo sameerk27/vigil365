@@ -44,9 +44,10 @@ public static class AlertMetrics
             .Select(a => (a.AcknowledgedAt!.Value - a.TriggeredAt).TotalMinutes)
             .ToList();
 
-        // Mean time to resolve: alerts with a resolve timestamp (manual or auto).
+        // Mean time to resolve: alerts with a resolve timestamp (manual or auto). Open ones are
+        // left out: alerts reopened by older versions still carry the time they were first resolved.
         var ttrSamples = alerts
-            .Where(a => a.ResolvedAt is not null && a.ResolvedAt >= a.TriggeredAt)
+            .Where(a => IsResolved(a.Status) && a.ResolvedAt is not null && a.ResolvedAt >= a.TriggeredAt)
             .Select(a => (a.ResolvedAt!.Value - a.TriggeredAt).TotalMinutes)
             .ToList();
 

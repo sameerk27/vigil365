@@ -47,6 +47,29 @@ describe("IncidentsPage", () => {
     expect(titles()).toEqual(["Microsoft Teams: Calls drop"]);
   });
 
+  describe("Defender items collected as well as read live", () => {
+    const stored = (id: number, alertType: string, externalId: string, extra = {}) =>
+      ({ ...alert(id, false), service: "DefenderXdr", alertType, externalId, title: `Stored ${externalId}`, ...extra }) as SecurityAlert;
+    const live: any = { configured: true, total: 1, alerts: [{ id: "da1", title: "Live da1", severity: "high", status: "new", createdDateTime: "2026-11-01T00:00:00Z" }] };
+    const incidents: any = { configured: true, total: 1, incidents: [{ id: "7", displayName: "Live 7", severity: "high", status: "active", createdDateTime: "2026-11-01T00:00:00Z" }] };
+    const render2 = (alerts: SecurityAlert[]) => render(<IncidentsPage alerts={alerts} alertsTotal={alerts.length} serviceHealth={null}
+      defenderAlerts={live} securityIncidents={incidents} onAlertClick={vi.fn()}/>);
+
+    it("lists each one once, and keeps every copy on its own tab", async () => {
+      render2([stored(1, "Alert", "da1"), stored(2, "Incident", "7"), stored(3, "MalwareDetection", "da9")]);
+      expect(titles().sort()).toEqual(["Live 7", "Live da1", "Stored da9"]);
+      await userEvent.click(screen.getByText("Vigil365 (3)"));
+      expect(titles()).toHaveLength(3);
+      await userEvent.click(screen.getByText("Defender (1)"));
+      expect(titles()).toEqual(["Live da1"]);
+    });
+
+    it("shows the stored copy when someone has triaged it", () => {
+      render2([stored(1, "Alert", "da1", { assignedTo: "ana@x.test" }), stored(2, "Incident", "7", { disposition: "escalated" })]);
+      expect(titles().sort()).toEqual(["Stored 7", "Stored da1"]);
+    });
+  });
+
   it("starts worst first and sorts by a clicked column", async () => {
     show([{ ...alert(1, false), severity: "Low", title: "B" }, { ...alert(2, false), title: "C" }, { ...alert(3, false), severity: "Critical", title: "D" }] as SecurityAlert[]);
     expect(titles()).toEqual(["D", "C", "B"]);

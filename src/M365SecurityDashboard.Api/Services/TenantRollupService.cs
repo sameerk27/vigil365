@@ -113,11 +113,11 @@ public sealed class TenantRollupService(AppDbContext db, TenantGraphCredentials 
 
     // ── MSP digest ────────────────────────────────────────────────────────────
 
-    /// <summary>One MSP digest per calendar day, at the configured UTC hour.</summary>
+    /// <summary>One MSP digest per calendar day, at the configured UTC hour, or later that day if it could not be sent then.</summary>
     public static bool IsMspDigestDue(NotificationSettings install, DateTimeOffset now)
     {
         if (!install.MspDigestEnabled) return false;
-        if (now.Hour != Math.Clamp(install.MspDigestHourUtc, 0, 23)) return false;
+        if (!NotificationDigestWorker.HourReached(install.MspDigestHourUtc, install.LastMspDigestAt, now)) return false;
         if (install.LastMspDigestAt is { } last && last.UtcDateTime.Date == now.UtcDateTime.Date) return false;
         return true;
     }

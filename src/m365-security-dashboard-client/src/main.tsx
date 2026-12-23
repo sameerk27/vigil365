@@ -22,6 +22,7 @@ import {
 import { apiBase, apiFetch, publicFetch, AuthContext, initMsal, acApi, AUTO_REFRESH_SEC, useAuth, registerNavHandler, registerRefreshHandler, setEditionMode, isMspMode } from "./services/api";
 import { panelName } from "./services/panelNames";
 import { readAlertFeed, uniqueById, type AlertPage } from "./services/alertFeed";
+import { liveOnlyCount } from "./services/defenderCopies";
 import { showToast } from "./services/toast";
 import { ToastContainer } from "./components/ToastContainer";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -587,7 +588,9 @@ function App({ account, onSignOut }: { account?: AccountInfo | null; onSignOut?:
     email: openAlerts.filter(a=>a.service==="ExchangeOnline").length,
     // Security alerts only — service-health advisories have their own badge and
     // must not inflate the incidents count.
-    incidents: (overview?.totalActive ?? openAlerts.filter(a=>a.service!=="ServiceHealth").length) + (defenderAlerts?.total??0) + (securityIncidents?.total??0),
+    incidents: (overview?.totalActive ?? openAlerts.filter(a=>a.service!=="ServiceHealth").length)
+      // The stored alerts already include most of Defender's: add only what has not been collected yet.
+      + liveOnlyCount(openAlerts, { alerts: defenderAlerts?.alerts ?? [], incidents: securityIncidents?.incidents ?? [] }),
     alertcenter: newTriggeredCount,
     servicehealth: serviceHealth?.total??0,
     licenses: (inactiveUsers?.inactive90Count??0)+(passwordExpiry?.expiringSoonCount??0),

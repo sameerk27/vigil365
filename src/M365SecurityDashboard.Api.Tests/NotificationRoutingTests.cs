@@ -106,6 +106,7 @@ public sealed class NotificationRoutingTests
     [InlineData(true, 7, null, "2026-09-03T08:10:00Z", false)]         // wrong hour
     [InlineData(true, 7, "2026-09-03T07:05:00Z", "2026-09-03T07:50:00Z", false)] // already today
     [InlineData(true, 7, "2026-09-02T07:05:00Z", "2026-09-03T07:50:00Z", true)]  // yesterday
+    [InlineData(true, 7, "2026-09-02T07:05:00Z", "2026-09-03T09:10:00Z", true)]  // today's failed or was missed: retry
     public void Msp_digest_is_due_once_a_day_at_the_configured_hour(bool enabled, int hour, string? last, string now, bool expected)
     {
         var install = new NotificationSettings { MspDigestEnabled = enabled, MspDigestHourUtc = hour, LastMspDigestAt = last is null ? null : DateTimeOffset.Parse(last) };

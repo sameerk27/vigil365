@@ -20,6 +20,7 @@ public sealed class NotificationDigestWorker(
     private static readonly TimeSpan StartupDelay = TimeSpan.FromMinutes(4);
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
     private static readonly TimeSpan FailureAlertDebounce = TimeSpan.FromHours(6);
+    private static readonly TimeSpan MaxBacklog = TimeSpan.FromDays(30);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -87,6 +88,7 @@ public sealed class NotificationDigestWorker(
         if (install is null || !TenantRollupService.IsMspDigestDue(install, now)) return;
 
         var tenants = await db.ClientTenants.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.Name).ToListAsync(ct);
+        var previous = install.LastMspDigestAt;
         install.LastMspDigestAt = now;
         await db.SaveChangesAsync(ct);
         if (tenants.Count < 2) { logger.LogDebug("MSP digest due but only {Count} active tenant(s); skipping.", tenants.Count); return; }
@@ -96,7 +98,13 @@ public sealed class NotificationDigestWorker(
         var html = TenantRollupService.MspDigestHtml(rows, now, config["Auth:RedirectUri"]);
         var (ok, error) = await sender.SendReportEmailAsync(install, install.DefaultRecipient.Split(','), TenantRollupService.MspDigestSubject(rows), html, [], ct);
         if (ok) logger.LogInformation("MSP digest sent for {Count} clients.", rows.Count);
-        else logger.LogWarning("MSP digest failed: {Error}", error);
+        else
+        {
+            // Not sent, so still due: the next hourly tick tries again.
+            install.LastMspDigestAt = previous;
+            await db.SaveChangesAsync(ct);
+            logger.LogWarning("MSP digest failed: {Error}", error);
+        }
     }
 
     private async Task MaybeSendDigestAsync(AppDbContext db, NotificationSender sender, NotificationSettings cfg, DateTimeOffset now, CancellationToken ct)
@@ -104,18 +112,29 @@ public sealed class NotificationDigestWorker(
         if (!ShouldSendDigest(cfg, now)) return;
 
         var since = cfg.LastDigestAt ?? now.AddDays(string.Equals(cfg.DigestFrequency, "weekly", StringComparison.OrdinalIgnoreCase) ? -7 : -1);
+        // A channel that stays broken keeps its start point; this bounds what it can pile up.
+        if (since < now - MaxBacklog) since = now - MaxBacklog;
         var candidates = await db.TriggeredAlerts.AsNoTracking()
             .Where(a => a.TriggeredAt > since)
             .ToListAsync(ct);
         var pending = PendingForDigest(candidates, cfg.MinSeverity);
 
-        cfg.LastDigestAt = now;
         if (pending.Count == 0)
         {
+            cfg.LastDigestAt = now;
             logger.LogDebug("Digest hour reached but no pending alerts to roll up.");
             return;
         }
-        var sent = await sender.SendDigestRollupAsync(db, cfg, pending, ct);
+        var (sent, attempted) = await sender.SendDigestRollupAsync(db, cfg, pending, ct);
+        if (attempted > 0 && sent == 0)
+        {
+            // Nobody got it: keep the start point, so the retry (next hour) still covers these alerts.
+            // One channel getting through counts as sent, or that channel would get it twice.
+            cfg.LastDigestAt = since;
+            logger.LogWarning("The {Frequency} digest of {Count} alerts could not be delivered; it will be tried again.", cfg.DigestFrequency, pending.Count);
+            return;
+        }
+        cfg.LastDigestAt = now;
         logger.LogInformation("Sent {Frequency} digest of {Count} alerts to {Channels} channel(s).", cfg.DigestFrequency, pending.Count, sent);
     }
 
@@ -153,16 +172,26 @@ public sealed class NotificationDigestWorker(
 
     /// <summary>
     /// Whether a digest is due at <paramref name="now"/>: at least one channel is in
-    /// digest mode, the hour matches, and no digest has yet been sent today.
+    /// digest mode, the hour has come, and no digest has yet been sent today.
     /// </summary>
     public static bool ShouldSendDigest(NotificationSettings cfg, DateTimeOffset now)
     {
         if (!(cfg.TeamsDigest || cfg.EmailDigest || cfg.WebhookDigest)) return false;
-        if (now.Hour != Math.Clamp(cfg.DigestHourUtc, 0, 23)) return false;
+        if (!HourReached(cfg.DigestHourUtc, cfg.LastDigestAt, now)) return false;
         if (string.Equals(cfg.DigestFrequency, "weekly", StringComparison.OrdinalIgnoreCase) && now.DayOfWeek != DayOfWeek.Monday) return false;
         // Only one digest per calendar day, even though the worker ticks hourly.
         if (cfg.LastDigestAt is { } last && last.UtcDateTime.Date == now.UtcDateTime.Date) return false;
         return true;
+    }
+
+    /// <summary>
+    /// The configured hour, or a later one the same day, so a failed or missed digest is retried.
+    /// The very first one waits for its hour: switching digests on at noon should not send one at once.
+    /// </summary>
+    public static bool HourReached(int hourUtc, DateTimeOffset? last, DateTimeOffset now)
+    {
+        var hour = Math.Clamp(hourUtc, 0, 23);
+        return now.Hour == hour || (last is not null && now.Hour > hour);
     }
 
     /// <summary>Filters candidate alerts to those at or above the configured minimum severity, most-severe first.</summary>

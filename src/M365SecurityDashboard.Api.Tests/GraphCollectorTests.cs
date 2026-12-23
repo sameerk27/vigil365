@@ -6,6 +6,7 @@ using M365SecurityDashboard.Api.Models;
 using M365SecurityDashboard.Api.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -273,5 +274,103 @@ public sealed class GraphCollectorTests
         Assert.False(await IsResolvedAsync(db, "u1"));
         Assert.True(await IsResolvedAsync(db, "u2"));
         Assert.True(await IsResolvedAsync(db, "u3"));
+    }
+
+    /// <summary>Stands in for a database constraint, which the in-memory provider does not enforce.</summary>
+    private sealed class RefuseSaving(Func<object, bool> refused) : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData data, InterceptionResult<int> result, CancellationToken ct = default)
+            => data.Context!.ChangeTracker.Entries().Any(e => e.State == EntityState.Added && refused(e.Entity))
+                ? throw new DbUpdateException("The database refused a row.")
+                : ValueTask.FromResult(result);
+    }
+
+    private static AppDbContext DbRefusing(Func<object, bool> refused) => new(
+        new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).AddInterceptors(new RefuseSaving(refused)).Options,
+        TestTenancy.For(TestTenancy.Default));
+
+    [Fact]
+    public async Task The_same_row_twice_in_one_read_is_stored_once_with_the_later_values()
+    {
+        using var db = TestAppDbContextFactory.Create();
+        var graph = new ScriptedGraph(new()
+        {
+            [NonCompliantFilter] = () => Json("""{"value":[{"id":"dev-1","deviceName":"OLD","complianceState":"noncompliant"},{"id":"dev-1","deviceName":"NEW","complianceState":"noncompliant"}]}"""),
+        });
+
+        var run = await Collector(db, graph).CollectAsync(CancellationToken.None);
+
+        Assert.Equal(CollectionStatus.Completed, run.Status);
+        Assert.Equal("NEW", (await db.SecurityAlerts.SingleAsync(a => a.ExternalId == "dev-1")).DeviceName);
+    }
+
+    [Fact]
+    public async Task Text_longer_than_its_column_is_cut_to_fit()
+    {
+        using var db = TestAppDbContextFactory.Create();
+        var graph = new ScriptedGraph(new()
+        {
+            ["/security/alerts_v2?$top=50"] = () => Json($$"""{"value":[{"id":"a1","title":"{{new string('t', 900)}}","description":"{{new string('d', 9000)}}","alertWebUrl":"https://x.test/{{new string('u', 3000)}}"}]}"""),
+        });
+
+        await Collector(db, graph).CollectAsync(CancellationToken.None);
+
+        var row = await db.SecurityAlerts.SingleAsync(a => a.ExternalId == "a1");
+        Assert.Equal(512, row.Title.Length);
+        Assert.Equal(4000, row.Description!.Length);
+        Assert.Null(row.PortalUrl);
+    }
+
+    [Fact]
+    public async Task A_malware_alert_is_stored_once_and_an_older_second_copy_is_closed()
+    {
+        using var db = TestAppDbContextFactory.Create();
+        db.SecurityAlerts.Add(new SecurityAlert { Service = M365ServiceArea.DefenderXdr, AlertType = "Alert", ExternalId = "mal", Title = "old copy", DetectedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+        // The same page answers both reads, so this also covers Graph not applying the category filter.
+        var graph = new ScriptedGraph(new()
+        {
+            ["/security/alerts_v2"] = () => Json("""{"value":[{"id":"mal","title":"M","category":"Malware","status":"new"},{"id":"phish","title":"P","category":"InitialAccess","status":"new"}]}"""),
+        });
+
+        await Collector(db, graph).CollectAsync(CancellationToken.None);
+
+        var open = await db.SecurityAlerts.Where(a => !a.IsResolved).OrderBy(a => a.ExternalId).Select(a => a.AlertType + ":" + a.ExternalId).ToListAsync();
+        Assert.Equal(["MalwareDetection:mal", "Alert:phish"], open);
+    }
+
+    [Fact]
+    public async Task Rows_the_database_refuses_cost_their_own_source_not_the_run()
+    {
+        using var db = DbRefusing(e => e is SecurityAlert { ExternalId: "bad" });
+        var graph = new ScriptedGraph(new()
+        {
+            ["/identityProtection/riskyUsers"] = () => Json("""{"value":[{"id":"bad","riskLevel":"high","riskState":"atRisk"}]}"""),
+            [NonCompliantFilter] = () => Json("""{"value":[{"id":"dev-1","deviceName":"PC1","complianceState":"noncompliant"}]}"""),
+        });
+
+        var run = await Collector(db, graph).CollectAsync(CancellationToken.None);
+
+        Assert.Equal(CollectionStatus.Completed, run.Status);
+        Assert.Equal((1, 1), (run.SourceFailures, run.AlertsUpserted));
+        Assert.Contains("could not be saved", run.SourceFailureDetails);
+        Assert.Equal("dev-1", (await db.SecurityAlerts.AsNoTracking().SingleAsync()).ExternalId);
+    }
+
+    [Fact]
+    public async Task A_run_that_cannot_be_saved_is_recorded_as_failed_and_leaves_the_context_usable()
+    {
+        using var db = DbRefusing(e => e is TrendSnapshot);
+        // The worker holds the tenant's health row on this same context and updates it after a failure.
+        var health = new ClientTenant { Id = Guid.NewGuid(), Name = "Contoso" };
+        db.ClientTenants.Add(health);
+        await db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => Collector(db, new ScriptedGraph(new())).CollectAsync(CancellationToken.None));
+        health.LastError = "recorded";
+        await db.SaveChangesAsync();
+
+        Assert.Equal(CollectionStatus.Failed, (await db.CollectionRuns.AsNoTracking().SingleAsync()).Status);
+        Assert.Equal("recorded", (await db.ClientTenants.AsNoTracking().SingleAsync(t => t.Id == health.Id)).LastError);
     }
 }

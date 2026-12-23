@@ -123,6 +123,17 @@ version lives in exactly two places — the API's `<Version>` and the client's
   history table reads as a zebra data grid. No change to the figures, exports or behaviour.
 
 ### Fixed
+- **One bad row no longer loses a whole collection.** A repeated or over-long alert from Microsoft could stop the
+  entire run being saved, and leave it showing as "Started". Each source is now saved on its own, and one that
+  can't be saved is named as failed.
+- **Defender alerts and incidents are listed and counted once.** The Alert Queue and its badge added Microsoft's
+  live list to the copies already collected, and malware alerts were stored twice, which raised Overview totals
+  and could set off rules early. Totals may drop after the next collection. If you triaged the extra
+  "Defender alert" copy of a malware alert, that copy is closed; its notes stay on it.
+- **Alerts in a digest that fails to send are no longer lost.** The digest is tried again each hour that day, then
+  at the next digest, and still covers the same alerts (up to 30 days). The daily MSP digest is retried too.
+- **Government and other sovereign-cloud addresses entered in Setup survive a restart.**
+- **Reopening an alert clears who resolved it and when,** so it no longer counts towards the time to resolve.
 - The Licence posture checks, Tenant Activity and Activity Log tables fit a laptop screen when names are long.
 - **Alerts can be triaged and given notes again.** The app redraws every second, and each redraw moved the
   cursor to the popup's Close button, which shut dropdowns and stopped typing. This affected every details
