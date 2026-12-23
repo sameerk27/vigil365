@@ -148,9 +148,9 @@
 
   /* ---- hero ---- */
   .hero{padding:76px 0 40px}
-  .hero-grid{display:grid; grid-template-columns:1.02fr .98fr; gap:52px; align-items:center}
+  .hero-grid{display:grid; grid-template-columns:1fr 1.2fr; gap:40px; align-items:center}
   @media(max-width:940px){ .hero-grid{grid-template-columns:1fr; gap:40px} .hero{padding:52px 0 20px} }
-  h1{font-size:clamp(38px,5.4vw,60px); line-height:1.02; margin:20px 0 0}
+  h1{font-size:clamp(38px,5vw,52px); line-height:1.02; margin:20px 0 0}
   h1 .dim{color:var(--faint)}
   .lede{color:var(--muted); font-size:19px; max-width:33ch; margin:22px 0 30px}
   .lede b{color:var(--ink); font-weight:650}
@@ -159,43 +159,16 @@
   .trust span{display:inline-flex; align-items:center; gap:8px}
   .trust span::before{content:""; width:6px; height:6px; border-radius:50%; background:var(--good); box-shadow:0 0 8px var(--good)}
 
-  /* ---- dashboard mock ---- */
-  .console{position:relative; border:1px solid var(--line); border-radius:14px; background:linear-gradient(180deg,#0f1e38,#0c1a30);
-    box-shadow:var(--shadow); overflow:hidden}
-  .console::after{
-    content:""; position:absolute; left:0; right:0; top:0; height:120px;
-    background:linear-gradient(180deg, rgba(59,130,246,.14), transparent);
-    animation:scan 6.5s linear infinite; pointer-events:none}
-  @keyframes scan{0%{transform:translateY(-120px)} 100%{transform:translateY(560px)}}
-  .c-bar{display:flex; align-items:center; gap:8px; padding:11px 14px; border-bottom:1px solid var(--line); background:#0d1c34}
-  .dot{width:10px; height:10px; border-radius:50%}
-  .c-bar .u{width:auto; margin-left:10px; font-family:var(--mono); font-size:11.5px; color:var(--faint)}
-  .c-body{padding:16px}
-  .c-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:12px}
-  .c-title{font-weight:750; font-size:15px; letter-spacing:-.01em}
-  .c-ok{font-family:var(--mono); font-size:11px; color:var(--good); border:1px solid #22c55e44; background:#22c55e14; padding:3px 9px; border-radius:20px}
-  .kpis{display:grid; grid-template-columns:repeat(4,1fr); gap:9px; margin-bottom:12px}
-  .kpi{background:var(--surface-2); border:1px solid var(--line); border-radius:9px; padding:10px}
-  .kpi .l{font-family:var(--mono); font-size:9.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--faint)}
-  .kpi .v{font-size:20px; font-weight:800; margin-top:5px; font-variant-numeric:tabular-nums}
-  .kpi .s{font-size:10.5px; color:var(--muted); margin-top:1px}
-  .panels{display:grid; grid-template-columns:1fr 1fr; gap:9px}
-  .panel{background:var(--surface-2); border:1px solid var(--line); border-radius:9px; padding:12px}
-  .panel h4{margin:0 0 10px; font-size:12px; font-weight:700; color:var(--muted); display:flex; justify-content:space-between; align-items:center}
-  .panel h4 .tag{font-family:var(--mono); font-size:9.5px; color:var(--crit); border:1px solid #ef444444; background:#ef444414; padding:2px 7px; border-radius:12px}
-  .gauge{display:flex; align-items:center; gap:12px}
-  .gauge svg{flex:0 0 auto}
-  .gauge .g-v{font-size:22px; font-weight:800; font-variant-numeric:tabular-nums}
-  .gauge .g-s{font-size:10.5px; color:var(--muted)}
-  .sev{display:flex; flex-direction:column; gap:7px}
-  .sev-row{display:flex; align-items:center; gap:9px; font-size:12px}
-  .sev-row .n{width:20px; text-align:right; font-family:var(--mono); font-weight:700; font-variant-numeric:tabular-nums}
-  .sev-row .bar{height:6px; border-radius:4px; flex:1}
-  .sev-row .lab{color:var(--muted); width:58px; font-size:11px}
-  .feed{margin-top:9px; display:flex; flex-direction:column; gap:7px}
-  .feed-row{display:flex; align-items:center; gap:9px; font-size:12px; color:var(--muted)}
-  .feed-row .pip{width:7px; height:7px; border-radius:50%; flex:0 0 auto}
-  .feed-row .src{margin-left:auto; font-family:var(--mono); font-size:10px; color:var(--faint); border:1px solid var(--line); padding:1px 7px; border-radius:10px}
+  /* ---- product screenshots ---- */
+  .shot{display:block; border:1px solid var(--line); border-radius:12px; overflow:hidden; box-shadow:var(--shadow); transition:border-color .2s}
+  .shot:hover{border-color:var(--accent)}
+  .shot:focus-visible{outline:2px solid var(--accent-ink); outline-offset:3px}
+  .shot img{display:block; width:100%; height:auto}
+  .shots{display:grid; grid-template-columns:1fr 1fr; gap:32px 24px}
+  @media(max-width:760px){ .shots{grid-template-columns:1fr} }
+  .shots figure{margin:0; min-width:0}
+  .shots figcaption{color:var(--muted); font-size:14.5px; margin-top:14px}
+  .shots figcaption b{color:var(--ink)}
 
   /* ---- section scaffold ---- */
   section{padding:72px 0}
@@ -259,7 +232,7 @@
   .foot .fl{margin-left:auto; display:flex; gap:22px; font-family:var(--mono); font-size:12.5px}
   .foot .fl a:hover{color:var(--ink)}
 
-  @media(prefers-reduced-motion:reduce){ *{animation:none !important; scroll-behavior:auto} .console::after{display:none} }
+  @media(prefers-reduced-motion:reduce){ *{animation:none !important; scroll-behavior:auto} }
 </style>
 </head>
 <body>
@@ -278,6 +251,7 @@
     <a class="brand" href="#top"><span class="mark"><svg width="20" height="20" viewBox="0 0 24 24"><use href="#shield"/></svg></span>Vigil365</a>
     <nav class="links">
       <a href="#watches">What it watches</a>
+      <a href="#screens">Screenshots</a>
       <a href="#readonly">Read-only</a>
       <a href="#install">Install</a>
       <a href="#faq">FAQ</a>
@@ -311,49 +285,8 @@
       </div>
     </div>
 
-    <!-- live dashboard mock (real Overview numbers) -->
-    <div class="console" role="img" aria-label="Vigil365 Overview dashboard preview">
-      <div class="c-bar">
-        <span class="dot" style="background:#ef4444"></span><span class="dot" style="background:#f59e0b"></span><span class="dot" style="background:#22c55e"></span>
-        <span class="u">vigil365 · overview · updated 1m ago</span>
-      </div>
-      <div class="c-body">
-        <div class="c-head"><span class="c-title">Overview</span><span class="c-ok">● all sources OK</span></div>
-        <div class="kpis">
-          <div class="kpi"><div class="l">Secure Score</div><div class="v">38.2%</div><div class="s">137 / 359</div></div>
-          <div class="kpi"><div class="l">MFA Coverage</div><div class="v">67.7%</div><div class="s">21 / 31 users</div></div>
-          <div class="kpi"><div class="l">Posture Risk</div><div class="v">16.7%</div><div class="s">13 high · 78 active</div></div>
-          <div class="kpi"><div class="l">Defender</div><div class="v">33</div><div class="s">0 critical</div></div>
-        </div>
-        <div class="panels">
-          <div class="panel">
-            <h4>Secure Score trend <span style="font-family:var(--mono);font-size:9.5px;color:var(--faint);border:1px solid var(--line);padding:2px 7px;border-radius:12px">90d</span></h4>
-            <div class="gauge">
-              <svg width="66" height="66" viewBox="0 0 66 66">
-                <circle cx="33" cy="33" r="27" fill="none" stroke="#1e3a5f" stroke-width="7"/>
-                <circle cx="33" cy="33" r="27" fill="none" stroke="url(#vg)" stroke-width="7" stroke-linecap="round"
-                  stroke-dasharray="170" stroke-dashoffset="105" transform="rotate(-90 33 33)"/>
-              </svg>
-              <div><div class="g-v">38.2%</div><div class="g-s">137 / 359 pts</div></div>
-            </div>
-          </div>
-          <div class="panel">
-            <h4>Defender alerts <span class="tag">33 active</span></h4>
-            <div class="sev">
-              <div class="sev-row"><span class="lab">Critical</span><span class="bar" style="background:#ef444433;width:100%"><span style="display:block;height:100%;width:4%;background:var(--crit);border-radius:4px"></span></span><span class="n">0</span></div>
-              <div class="sev-row"><span class="lab">High</span><span class="bar" style="background:#f59e0b33;width:100%"><span style="display:block;height:100%;width:4%;background:var(--high);border-radius:4px"></span></span><span class="n">0</span></div>
-              <div class="sev-row"><span class="lab">Medium</span><span class="bar" style="background:#60a5fa33;width:100%"><span style="display:block;height:100%;width:64%;background:var(--med);border-radius:4px"></span></span><span class="n">19</span></div>
-              <div class="sev-row"><span class="lab">Low</span><span class="bar" style="background:#8ba3c733;width:100%"><span style="display:block;height:100%;width:48%;background:#8ba3c7;border-radius:4px"></span></span><span class="n">14</span></div>
-            </div>
-          </div>
-        </div>
-        <div class="feed">
-          <div class="feed-row"><span class="pip" style="background:var(--high)"></span>Anomalous OAuth consent grant<span class="src">Entra ID</span></div>
-          <div class="feed-row"><span class="pip" style="background:var(--med)"></span>Mailbox forwarding rule created<span class="src">Defender</span></div>
-          <div class="feed-row"><span class="pip" style="background:var(--good)"></span>Collection completed · 105 alerts<span class="src">Graph</span></div>
-        </div>
-      </div>
-    </div>
+    <!-- real Overview page (v1.3.0) with sample data -->
+    <a class="shot" href="assets/overview.png"><img src="assets/overview.png" width="2880" height="1644" alt="Vigil365 Overview with sample data: Secure Score, open alerts, MFA coverage, device compliance and service health"></a>
   </div></div>
 
   <!-- WHAT IT WATCHES -->
@@ -382,6 +315,21 @@
         <h3>Copilot &amp; Power Platform</h3><p>Copilot seats and usage, plus alerts on Copilot Studio agents, Power Automate, Power Apps and admin changes from the audit log.</p></div>
       <div class="feat"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div>
         <h3>MSP edition (preview)</h3><p>Watch many client tenants from one install, with each client's data kept apart. New in v1.2.0: try it on a test client first.</p></div>
+    </div>
+  </div></section>
+
+  <!-- SCREENSHOTS -->
+  <section id="screens" style="padding-top:0"><div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow">Screenshots</span>
+      <h2>See it before you install it</h2>
+      <p>These are pages from v1.3.0, filled with sample data. Select one to see it full size.</p>
+    </div>
+    <div class="shots">
+      <figure><a class="shot" href="assets/alert-queue.png"><img loading="lazy" src="assets/alert-queue.png" width="2880" height="1644" alt="Alert Queue with sample data, listing alerts by severity with status and assignee"></a><figcaption><b>Alert Queue.</b> Every open alert in one list, with its status and who has it.</figcaption></figure>
+      <figure><a class="shot" href="assets/sign-in-locations.png"><img loading="lazy" src="assets/sign-in-locations.png" width="2880" height="1644" alt="World map of sample sign-ins beside a list of countries with failed sign-ins"></a><figcaption><b>Sign-in Locations.</b> Where people sign in from, and where sign-ins fail.</figcaption></figure>
+      <figure><a class="shot" href="assets/trends.png"><img loading="lazy" src="assets/trends.png" width="2880" height="1644" alt="Secure Score trend, weekly alert volume and resolution time by severity, with sample data"></a><figcaption><b>Trends &amp; History.</b> How your Secure Score moves, and how long alerts take to resolve.</figcaption></figure>
+      <figure><a class="shot" href="assets/conditional-access.png"><img loading="lazy" src="assets/conditional-access.png" width="2880" height="1644" alt="Conditional Access policies with sample data, showing two coverage gaps"></a><figcaption><b>Conditional Access.</b> What each policy enforces, and the gaps left open.</figcaption></figure>
     </div>
   </div></section>
 
@@ -466,7 +414,7 @@
 </main>
 
 <footer><div class="wrap foot">
-  <span class="brand" style="display:flex;align-items:center;gap:10px"><span class="mark" style="width:26px;height:26px;border-radius:7px;background:#fff;display:grid;place-items:center"><svg width="17" height="17" viewBox="0 0 24 24"><use href="#shield"/></svg></span>Vigil365 · v1.1.0</span>
+  <span class="brand" style="display:flex;align-items:center;gap:10px"><span class="mark" style="width:26px;height:26px;border-radius:7px;background:#fff;display:grid;place-items:center"><svg width="17" height="17" viewBox="0 0 24 24"><use href="#shield"/></svg></span>Vigil365 · v1.3.0</span>
   <span style="color:var(--faint)">Self-hosted · Read-only · Open source</span>
   <span class="fl">
     <a href="mailto:samir@vigil365.in">samir@vigil365.in</a>

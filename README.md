@@ -6,9 +6,14 @@ A self-hosted Microsoft 365 security monitoring dashboard that aggregates alerts
 
 ---
 
-<img alt="Vigil365 Overview Dashboard" src="docs/assets/dashboard-overview-v1.png" />
-<img alt="Vigil365 Login Screen" src="docs/assets/dashboard-login-v1.png" />
+<img alt="Vigil365 Overview: Secure Score, open alerts, MFA coverage, device compliance and service health" src="docs/assets/overview.png" />
 
+| | |
+|---|---|
+| **Alert Queue**<br><img alt="Alert Queue listing alerts with their severity, status and assignee" src="docs/assets/alert-queue.png" /> | **Sign-in Locations**<br><img alt="World map of sign-ins beside a list of countries with failed sign-ins" src="docs/assets/sign-in-locations.png" /> |
+| **Trends & History**<br><img alt="Secure Score trend, weekly alert volume and resolution time by severity" src="docs/assets/trends.png" /> | **Conditional Access**<br><img alt="Conditional Access policies with their state and the gaps in coverage" src="docs/assets/conditional-access.png" /> |
+
+<sub>Screenshots are from v1.3.0 and show sample data.</sub>
 
 ## Features
 
@@ -16,22 +21,22 @@ A self-hosted Microsoft 365 security monitoring dashboard that aggregates alerts
 
 | Page | What it monitors |
 |------|-----------------|
-| **Overview** | Secure Score trend, KPI tiles, recent alerts, risky users, compliance summary, alert policy status |
+| **Overview** | Secure Score, open and critical alerts, MFA coverage, device compliance, service health, recent high-severity alerts, collection health |
 | **Identity** | Risky users, risky sign-ins, risk detections, MFA coverage, PIM assignments, MDI alerts, foreign sign-ins |
 | **Devices** | Intune compliance, non-compliant devices, stale devices, MDE endpoint alerts |
 | **Email** | MDO protection alerts by category (malware, phish, spam), threat breakdown |
-| **Incidents & Alerts** | Unified Defender XDR incidents + alerts, severity KPI tiles, date-range filter |
+| **Alert Queue** | Defender XDR alerts and incidents, Vigil365 alerts and service advisories in one list, with status, assignee, filters and CSV export |
 | **Compliance** | DLP alerts, MCAS alerts, IRM insider risk alerts, attack simulations |
 | **Licence Posture** | Checks your settings against the licences you own: what is set up, what is paid for but unused, and what needs another licence |
 | **Copilot** | Microsoft 365 Copilot seats and usage (needs a Copilot licence) |
 | **Power Platform** | Copilot Studio agent, Power Automate, Power Apps and admin activity with built-in alert rules (needs the optional `AuditLogsQuery.Read.All` permission) |
-| **Alert Center** | Custom alert policies, policy templates, triggered alert history, acknowledge/resolve workflow |
+| **Rules & Notifications** | Custom alert rules with on/off switches, rule templates, triggered alert history, acknowledge/resolve workflow |
 | **Service Health** | M365 service advisories and incidents, per-service health status |
 | **M365 Connectivity** | Sign-in health, connectivity issues |
 | **Licenses & Users** | License SKU breakdown, inactive users, expiring licenses |
 | **Conditional Access** | Policy list, state breakdown (Enabled/Report-only/Disabled), per-policy detail, gap analysis |
 | **Tenant Activity** | Directory audit events with search, day-range filter, and CSV export — the audit surface behind activity-based alerting |
-| **Sign-in Locations** | Success/failure breakdown and country drill-down (tabular; no map) |
+| **Sign-in Locations** | Success/failure breakdown and country drill-down, with a world map (one dot per country, no external map service) |
 
 ### Enterprise Features
 
@@ -39,7 +44,7 @@ A self-hosted Microsoft 365 security monitoring dashboard that aggregates alerts
 - **Activity & Anomaly Alerting** — alerts on tenant *audit activity* (privileged role changes, app credential adds, CA policy edits) and on statistical spikes, not just static thresholds.
 - **Notifications** — Microsoft Teams, email (SMTP), and generic webhook delivery, with per-channel digest mode and delivery-failure self-alerting.
 - **Reports** — scheduled executive digest (daily/weekly/monthly) over email with a CSV attachment, plus a live preview.
-- **Trends** — historical posture tracking (Secure Score, risky users, compliance) from periodic snapshots.
+- **Trends** — historical posture tracking (Secure Score, risky users, compliance) from periodic snapshots, plus weekly alert volume and time to resolve.
 - **Recommendations** — a single findings hub folding in Conditional Access gaps and SharePoint/OneDrive sharing posture.
 - **Entity Investigation** — drill into any user or device for a merged timeline of its alerts and audit activity.
 - **RBAC & User Management** — in-app Admin / Analyst / Viewer roles, invitations, and a tamper-evident (SHA-256 hash-chained) audit trail of privileged actions.
@@ -55,7 +60,7 @@ A self-hosted Microsoft 365 security monitoring dashboard that aggregates alerts
 | Layer | Technology |
 |-------|-----------|
 | Backend | ASP.NET Core 10 Minimal API |
-| Frontend | React 18 + TypeScript + Vite |
+| Frontend | React 19 + TypeScript + Vite |
 | Sign-in | Microsoft Entra sign-in (MSAL) + in-app RBAC |
 | Collection | Graph app-only — client secret **or** certificate |
 | Scheduler | .NET BackgroundService — every 15 minutes |
