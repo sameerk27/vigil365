@@ -155,7 +155,7 @@ and saves the previous configuration as `appsettings.Production.json.bak`.
 
 ### Install for an MSP (multi-tenant)
 
-> **Preview in v1.2.0.** The MSP edition has automated tests, including tenant isolation on both
+> **Preview in v1.3.0.** The MSP edition has automated tests, including tenant isolation on both
 > database engines, but has not yet been through a full walkthrough on a real client tenant. Try it
 > on a test client first. The Single organisation edition is the supported path.
 
@@ -333,7 +333,7 @@ HTTPS URL (e.g. `https://vigil365.yourcompany.com`).
 
 ## Security & Maturity
 
-> **Read this before relying on Vigil365.** This is an open-source **read-only visibility aggregator**, currently at v1.2.0. It surfaces signals that already exist across your Microsoft 365 admin centers in one place. It is **not** a replacement for native Microsoft security tooling (Defender XDR, Entra ID Protection, Purview), and it does **not** make security decisions or change configuration for you. Treat its output as a convenience view, verify findings in the source portal before acting, and do your own review of the code before deploying it in a sensitive environment.
+> **Read this before relying on Vigil365.** This is an open-source **read-only visibility aggregator**, currently at v1.3.0. It surfaces signals that already exist across your Microsoft 365 admin centers in one place. It is **not** a replacement for native Microsoft security tooling (Defender XDR, Entra ID Protection, Purview), and it does **not** make security decisions or change configuration for you. Treat its output as a convenience view, verify findings in the source portal before acting, and do your own review of the code before deploying it in a sensitive environment.
 
 ### What is in scope by design
 

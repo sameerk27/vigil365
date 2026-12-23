@@ -461,6 +461,8 @@ public static class AlertsEndpoints
             t.Status = "new";
             t.AcknowledgedAt = null;
             t.AcknowledgedBy = null;
+            t.ResolvedAt = null;
+            t.ResolvedBy = null;
             t.BelowThresholdStreakCount = 0;
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync("alert.reopen", "triggered_alert", id.ToString(), $"reopened (was {was})", ct);

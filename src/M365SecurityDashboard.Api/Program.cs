@@ -215,10 +215,7 @@ using (var scope = app.Services.CreateScope())
     var saved = db.GraphConfig.OrderBy(g => g.Id).FirstOrDefault();
     if (saved is not null && !string.IsNullOrWhiteSpace(saved.TenantId))
     {
-        graphOpts.TenantId = saved.TenantId;
-        graphOpts.ClientId = saved.ClientId;
-        var secret = protector.Unprotect(saved.ClientSecret);
-        if (!string.IsNullOrWhiteSpace(secret)) graphOpts.ClientSecret = secret;
+        saved.ApplyTo(graphOpts, protector.Unprotect(saved.ClientSecret));
     }
 
     if (graphOpts.IsConfigured() && startupTenant.Current is not null)

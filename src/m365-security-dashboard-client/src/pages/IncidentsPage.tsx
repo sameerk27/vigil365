@@ -4,6 +4,7 @@ import { SecurityAlert, ServiceHealthData, DefenderAlertsData, SecurityIncidents
 import { fmtDate, relTime, fmtDefenderSource, fmtService, sevColor, severityRank, PORTAL } from "../services/utils";
 import { DefenderAlertModal, DetailModal, DetailField, KpiTile, Card, Badge, MiniBarChart, InlineError, ExportDropdown, rowActivation, LineChart, EmptyState, SevMark, SortTh } from "../components/SharedComponents";
 import { consumeNavSeed } from "../services/api";
+import { alertKey, duplicateCopies, incidentKey } from "../services/defenderCopies";
 import { FilterPresets } from "../components/FilterPresets";
 import { SegmentedTabs } from "../components/ui";
 
@@ -104,11 +105,18 @@ export function IncidentsPage({ alerts: recentAlerts, alertsTotal, serviceHealth
   // list shows the alert; the Advisories tab still shows every advisory.
   const everything = useMemo(() => {
     const mailFlow = new Set(alerts.filter(a => a.alertType === "MailFlowIssue" && a.externalId).map(a => a.externalId));
-    return unified.filter(i => !(i.kind === "advisory" && i.data.externalId && mailFlow.has(i.data.externalId)));
-  }, [unified, alerts]);
+    // Defender items come twice too: live from Microsoft, and the copy the collector stored. The full
+    // list shows one; the Defender, Incidents and Vigil365 tabs still show their own.
+    const copies = duplicateCopies(alerts, { alerts: defenderAlerts?.alerts ?? [], incidents: securityIncidents?.incidents ?? [] });
+    return unified.filter(i => {
+      if (i.kind === "advisory") return !(i.data.externalId && mailFlow.has(i.data.externalId));
+      if (i.kind === "alert") return !copies.storedIds.has(i.data.id);
+      return !(i.data.id && copies.liveKeys.has(i.kind === "defender" ? alertKey(i.data.id) : incidentKey(i.data.id)));
+    });
+  }, [unified, alerts, defenderAlerts, securityIncidents]);
 
   const filtered = useMemo(() => {
-    let items = typeFilter==="advisories" ? unified : everything;
+    let items = typeFilter==="all" ? everything : unified;
     if (typeFilter==="alerts") items=items.filter(i=>i.kind==="alert");
     if (typeFilter==="defender") items=items.filter(i=>i.kind==="defender");
     if (typeFilter==="incidents") items=items.filter(i=>i.kind==="incident");

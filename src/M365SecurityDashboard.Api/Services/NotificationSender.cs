@@ -205,14 +205,15 @@ public sealed class NotificationSender(
     /// so digest rows are distinguishable from per-alert rows). Returns the number of
     /// channel sends that succeeded.
     /// </summary>
-    public async Task<int> SendDigestRollupAsync(AppDbContext db, NotificationSettings cfg, IReadOnlyList<TriggeredAlert> alerts, CancellationToken ct)
+    public async Task<(int Sent, int Attempted)> SendDigestRollupAsync(AppDbContext db, NotificationSettings cfg, IReadOnlyList<TriggeredAlert> alerts, CancellationToken ct)
     {
-        if (alerts.Count == 0) return 0;
+        if (alerts.Count == 0) return (0, 0);
         var teamsUrl = protector.Unprotect(cfg.TeamsWebhookUrl);
         var webhookUrl = protector.Unprotect(cfg.WebhookUrl);
         var webhookSecret = protector.Unprotect(cfg.WebhookSigningSecret);
         var smtpPassword = protector.Unprotect(cfg.SmtpPassword);
         var sent = 0;
+        var attempted = 0;
 
         var ordered = alerts.OrderByDescending(a => Rank(a.Severity)).ThenByDescending(a => a.TriggeredAt).ToList();
         var title = $"Vigil365 daily digest — {alerts.Count} alert{(alerts.Count == 1 ? "" : "s")}";
@@ -234,6 +235,7 @@ public sealed class NotificationSender(
                     },
                 } },
             };
+            attempted++;
             if (await PostDigestAsync(db, "teams", teamsUrl!, JsonSerializer.Serialize(card), alerts.Count, ct)) sent++;
         }
 
@@ -244,15 +246,20 @@ public sealed class NotificationSender(
                 source = "Vigil365", kind = "digest", count = alerts.Count,
                 alerts = ordered.Select(a => new { a.PolicyName, a.Severity, a.Category, a.MetricValue, a.Threshold, a.TriggeredAt }),
             });
+            attempted++;
             if (await PostDigestAsync(db, "webhook", webhookUrl!, payload, alerts.Count, ct, webhookSecret)) sent++;
         }
 
         if (cfg.EmailEnabled && cfg.EmailDigest && !string.IsNullOrWhiteSpace(cfg.SmtpHost))
         {
             var to = EmailRecipients(cfg);
-            if (!string.IsNullOrWhiteSpace(to) && await SendDigestEmailAsync(db, cfg, smtpPassword, to!, title, ordered, ct)) sent++;
+            if (!string.IsNullOrWhiteSpace(to))
+            {
+                attempted++;
+                if (await SendDigestEmailAsync(db, cfg, smtpPassword, to!, title, ordered, ct)) sent++;
+            }
         }
-        return sent;
+        return (sent, attempted);
     }
 
     private async Task<bool> PostDigestAsync(AppDbContext db, string channel, string url, string json, int count, CancellationToken ct, string? signingSecret = null)

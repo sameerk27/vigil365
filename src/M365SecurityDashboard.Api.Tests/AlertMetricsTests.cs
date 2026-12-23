@@ -78,6 +78,14 @@ public class AlertMetricsTests
     }
 
     [Fact]
+    public void Compute_LeavesAReopenedAlertOutOfMttr()
+    {
+        var t = DateTimeOffset.UtcNow.AddHours(-5);
+        var r = AlertMetrics.Compute([Alert("new", t, resolved: t.AddHours(4)), Alert("resolved", t, resolved: t.AddMinutes(10))]);
+        Assert.Equal(10, r.MttrMinutes);
+    }
+
+    [Fact]
     public void Compute_ByAssignee_SplitsOpenVsResolved_AutoResolvedHasNoAssigneeLoad()
     {
         var t = DateTimeOffset.UtcNow.AddHours(-2);
