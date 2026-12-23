@@ -10,6 +10,8 @@ version lives in exactly two places — the API's `<Version>` and the client's
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-23
+
 ### Changed
 - **The app now looks like the design on every PC.** The design uses the Inter typeface, but the app
   never included it, so Windows showed Segoe UI and every page looked different from its board. Inter
