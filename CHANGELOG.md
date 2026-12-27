@@ -10,6 +10,8 @@ version lives in exactly two places — the API's `<Version>` and the client's
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-27
+
 ### Changed
 - **MSP edition: Teams alerts and daily digests now say which client they are about.** The client's name
   is in the alert card's title and in a new "Client" field, and in the digest title (Teams and email), so
