@@ -129,10 +129,15 @@ public static class NotificationsEndpoints
             return Results.Ok(new { ok = logs.Any(l => l.Success), results = logs.Select(l => new { l.Channel, l.Success, l.Error }) });
         }).RequireAuthorization("RequireAdmin");
 
-        // Notification delivery history
+        // Notification delivery history. Rows written up to v1.3.0 hold the start of the webhook
+        // URL, which is a secret, so every target but an email address is redacted again on read.
         app.MapGet("/api/notification-log", async (AppDbContext db, CancellationToken ct) =>
-            Results.Ok(await db.NotificationLogs.OrderByDescending(l => l.SentAt).Take(200).ToListAsync(ct)))
-            .RequireAuthorization("RequireAnalyst");
+        {
+            var logs = await db.NotificationLogs.AsNoTracking().OrderByDescending(l => l.SentAt).Take(200).ToListAsync(ct);
+            foreach (var l in logs.Where(l => l.Channel != "email"))
+                l.Target = NotificationSender.RedactWebhookUrl(l.Target);
+            return Results.Ok(logs);
+        }).RequireAuthorization("RequireAnalyst");
 
         // Per-channel delivery health (consecutive failures, last success/error).
         app.MapGet("/api/notification-health", async (AppDbContext db, CancellationToken ct) =>

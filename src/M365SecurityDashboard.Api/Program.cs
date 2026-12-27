@@ -100,7 +100,7 @@ builder.Services.AddScoped<TenantRollupService>();
 builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
 builder.Services.AddScoped<TenantGraphCredentials>();
 builder.Services.AddHttpClient<GraphApiClient>();
-builder.Services.AddHttpClient();
+builder.Services.AddHttpClient(NotificationSender.WebhookClient).RemoveAllLoggers(); // request logs would hold the webhook URL, a secret
 
 // Cross-platform secret encryption key ring. Persisted to disk so secrets survive
 // restarts; in Docker, mount DataProtection:KeyPath as a volume.
