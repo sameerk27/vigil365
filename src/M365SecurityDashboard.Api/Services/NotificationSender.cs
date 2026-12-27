@@ -7,6 +7,8 @@ using System.Text.Json;
 using M365SecurityDashboard.Api.Data;
 using M365SecurityDashboard.Api.Models;
 using M365SecurityDashboard.Api.Services.Common;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace M365SecurityDashboard.Api.Services;
 
@@ -18,7 +20,8 @@ public sealed class NotificationSender(
     IHttpClientFactory httpFactory,
     SecretProtector protector,
     ILogger<NotificationSender> logger,
-    IConfiguration? config = null)
+    IConfiguration? config = null,
+    IOptions<EditionOptions>? edition = null)
 {
     /// <summary>The HTTP client for webhook posts. Registered without request logging: .NET logs the URL's path, which is the credential.</summary>
     public const string WebhookClient = "webhooks";
@@ -34,6 +37,17 @@ public sealed class NotificationSender(
     {
         var baseUrl = config?["Auth:RedirectUri"];
         return string.IsNullOrWhiteSpace(baseUrl) ? null : $"{baseUrl.TrimEnd('/')}/#/alertcenter?alert={a.Id}";
+    }
+
+    /// <summary>
+    /// The current client's name, for messages that may land in a channel several clients
+    /// share. Null in the single-tenant edition, where there is only one organisation to mean.
+    /// </summary>
+    private async Task<string?> ClientNameAsync(AppDbContext db, CancellationToken ct)
+    {
+        if (edition?.Value.IsMsp != true || db.CurrentTenantIdOrNull is not Guid id) return null;
+        var name = await db.ClientTenants.AsNoTracking().Where(t => t.Id == id).Select(t => t.Name).FirstOrDefaultAsync(ct);
+        return string.IsNullOrWhiteSpace(name) ? null : name.Trim();
     }
 
     /// <summary>Dispatch all configured channels for a single triggered alert.</summary>
@@ -219,7 +233,8 @@ public sealed class NotificationSender(
         var attempted = 0;
 
         var ordered = alerts.OrderByDescending(a => Rank(a.Severity)).ThenByDescending(a => a.TriggeredAt).ToList();
-        var title = $"Vigil365 daily digest — {alerts.Count} alert{(alerts.Count == 1 ? "" : "s")}";
+        var client = await ClientNameAsync(db, ct);
+        var title = $"Vigil365 daily digest — {(client is null ? "" : $"{client} — ")}{alerts.Count} alert{(alerts.Count == 1 ? "" : "s")}";
 
         if (cfg.TeamsEnabled && cfg.TeamsDigest && !string.IsNullOrWhiteSpace(teamsUrl))
         {
@@ -343,6 +358,7 @@ public sealed class NotificationSender(
             "low" => "Accent",
             _ => "Default"
         };
+        var client = await ClientNameAsync(db, ct);
 
         // Modern Adaptive Card structure compatible with Teams Workflows / Incoming Webhooks
         var cardPayload = new
@@ -362,7 +378,7 @@ public sealed class NotificationSender(
                             new
                             {
                                 type = "TextBlock",
-                                text = $"Vigil365: {a.PolicyName}",
+                                text = client is null ? $"Vigil365: {a.PolicyName}" : $"Vigil365: {client} — {a.PolicyName}",
                                 weight = "Bolder",
                                 size = "Medium",
                                 color = cardColor
@@ -372,13 +388,14 @@ public sealed class NotificationSender(
                                 type = "FactSet",
                                 facts = new[]
                                 {
+                                    client is null ? null : new { title = "Client", value = client },
                                     new { title = "Severity", value = a.Severity.ToUpperInvariant() },
                                     new { title = "Condition", value = a.Condition },
                                     new { title = "Observed Value", value = a.MetricValue.ToString() },
                                     new { title = "Threshold", value = a.Threshold.ToString() },
                                     new { title = "Category", value = a.Category },
                                     new { title = "Triggered At", value = a.TriggeredAt.ToString("u") }
-                                }
+                                }.Where(f => f is not null)
                             }
                         },
                         actions = AlertLink(a) is { } link

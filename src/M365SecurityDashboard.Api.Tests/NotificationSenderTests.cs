@@ -1,9 +1,11 @@
 using System.Net;
+using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using M365SecurityDashboard.Api.Data;
 using M365SecurityDashboard.Api.Models;
 using M365SecurityDashboard.Api.Services;
@@ -35,11 +37,13 @@ public class NotificationSenderTests : IDisposable
     {
         public HttpStatusCode StatusCodeToReturn { get; set; } = HttpStatusCode.OK;
         public int RequestCount { get; private set; }
+        public List<string> Bodies { get; } = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             RequestCount++;
-            return Task.FromResult(new HttpResponseMessage(StatusCodeToReturn));
+            Bodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+            return new HttpResponseMessage(StatusCodeToReturn);
         }
     }
 
@@ -137,6 +141,34 @@ public class NotificationSenderTests : IDisposable
         Assert.False(ok);
         Assert.NotNull(err);
         Assert.Contains("not configured", err);
+    }
+
+    [Theory]
+    [InlineData(EditionMode.Msp, "Vigil365: Contoso Ltd — Risky Users", "Contoso Ltd", "Vigil365 daily digest — Contoso Ltd — 1 alert")]
+    [InlineData(EditionMode.Single, "Vigil365: Risky Users", null, "Vigil365 daily digest — 1 alert")]
+    public async Task Teams_messages_name_the_client_in_the_msp_edition_only(EditionMode mode, string cardTitle, string? clientFact, string digestTitle)
+    {
+        _db.ClientTenants.AddRange(
+            new ClientTenant { Id = TestTenancy.Default, Name = "Contoso Ltd" },
+            new ClientTenant { Id = TestTenancy.TenantB, Name = "Fabrikam" });
+        await _db.SaveChangesAsync();
+        var handler = new MockHttpMessageHandler();
+        var sender = new NotificationSender(new MockHttpClientFactory(handler), _protector, NullLogger<NotificationSender>.Instance,
+            edition: Options.Create(new EditionOptions { Mode = mode }));
+        var cfg = new NotificationSettings { MinSeverity = "low", TeamsEnabled = true, TeamsWebhookUrl = "https://teams.example.test/x" };
+        var alert = new TriggeredAlert { Id = Guid.NewGuid(), PolicyId = Guid.NewGuid(), PolicyName = "Risky Users", Severity = "high", Status = "new", Condition = "c", MetricValue = 2, Threshold = 1, TriggeredAt = DateTimeOffset.UtcNow };
+
+        await sender.DispatchAsync(_db, cfg, alert, CancellationToken.None);
+        cfg.TeamsDigest = true;
+        await sender.SendDigestRollupAsync(_db, cfg, [alert], CancellationToken.None);
+
+        var cards = handler.Bodies.Select(b => JsonDocument.Parse(b).RootElement.GetProperty("attachments")[0].GetProperty("content").GetProperty("body")).ToList();
+        Assert.Equal(2, cards.Count);
+        Assert.Equal(cardTitle, cards[0][0].GetProperty("text").GetString());
+        var facts = cards[0][1].GetProperty("facts").EnumerateArray().ToDictionary(f => f.GetProperty("title").GetString()!, f => f.GetProperty("value").GetString());
+        Assert.Equal(clientFact, facts.GetValueOrDefault("Client"));
+        Assert.Equal("HIGH", facts["Severity"]);
+        Assert.Equal(digestTitle, cards[1][0].GetProperty("text").GetString());
     }
 
     [Fact]

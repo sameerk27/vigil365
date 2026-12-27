@@ -10,6 +10,11 @@ version lives in exactly two places — the API's `<Version>` and the client's
 
 ## [Unreleased]
 
+### Changed
+- **MSP edition: Teams alerts and daily digests now say which client they are about.** The client's name
+  is in the alert card's title and in a new "Client" field, and in the digest title (Teams and email), so
+  clients that share a channel can be told apart. The single-tenant edition is unchanged.
+
 ### Security
 - **Notification History no longer shows webhook addresses in full.** It kept the first 120 characters
   of each Teams, Slack or generic webhook URL, and Analysts could read them although only Admins should.
