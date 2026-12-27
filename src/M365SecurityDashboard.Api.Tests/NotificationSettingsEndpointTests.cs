@@ -46,4 +46,30 @@ public sealed class NotificationSettingsEndpointTests
         Assert.Equal(400, nowhere);
         Assert.Equal(200, teamsOnly);
     }
+
+    [Fact]
+    public async Task Delivery_history_hides_webhook_urls_saved_by_older_versions()
+    {
+        await using var h = new EndpointHarness(app => app.MapNotificationsEndpoints());
+        await using (var db = h.Db(Contoso))
+        {
+            db.NotificationLogs.AddRange(
+                new NotificationLog { Channel = "teams", PolicyName = "p", Target = "https://hooks.slack.test/services/T0/B0/SECRET" },
+                new NotificationLog { Channel = "webhook", PolicyName = "p", Target = "https://siem.example.test/ingest?token=SECRET" },
+                new NotificationLog { Channel = "email", PolicyName = "p", Target = "soc@contoso.test,it@contoso.test" });
+            await db.SaveChangesAsync();
+        }
+        var analyst = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ClaimTypes.Email, "analyst@msp.test"), new Claim(ClaimTypes.Role, AppRoles.Analyst)], "test"));
+
+        var (status, body) = await h.SendAsync("GET", "/api/notification-log", analyst, Contoso);
+
+        Assert.Equal(200, status);
+        Assert.DoesNotContain("SECRET", body);
+        var targets = JsonDocument.Parse(body).RootElement.EnumerateArray()
+            .ToDictionary(l => l.GetProperty("channel").GetString()!, l => l.GetProperty("target").GetString());
+        Assert.Equal("https://hooks.slack.test", targets["teams"]);
+        Assert.Equal("https://siem.example.test", targets["webhook"]);
+        Assert.Equal("soc@contoso.test,it@contoso.test", targets["email"]);
+    }
 }

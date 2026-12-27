@@ -10,6 +10,15 @@ version lives in exactly two places — the API's `<Version>` and the client's
 
 ## [Unreleased]
 
+### Security
+- **Notification History no longer shows webhook addresses in full.** It kept the first 120 characters
+  of each Teams, Slack or generic webhook URL, and Analysts could read them although only Admins should.
+  It now keeps the server name only, and hides the rest of addresses saved by earlier versions. If people
+  with the Analyst role should not have had a webhook URL, create a new one and save it in the settings.
+- **Webhook addresses no longer appear in the server logs.** Each Teams, Slack or generic webhook message
+  logged the address it was sent to, without the part after "?". Log files from earlier versions still
+  hold these addresses: delete them, or create new webhooks if others can read your logs.
+
 ## [1.3.0] — 2026-12-23
 
 ### Changed

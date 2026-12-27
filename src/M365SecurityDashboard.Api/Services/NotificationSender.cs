@@ -20,6 +20,9 @@ public sealed class NotificationSender(
     ILogger<NotificationSender> logger,
     IConfiguration? config = null)
 {
+    /// <summary>The HTTP client for webhook posts. Registered without request logging: .NET logs the URL's path, which is the credential.</summary>
+    public const string WebhookClient = "webhooks";
+
     public sealed record ReportAttachment(string FileName, string ContentType, byte[] Bytes);
 
     // An unrecognised severity ranks as low, so it is still delivered at the lowest threshold.
@@ -264,10 +267,10 @@ public sealed class NotificationSender(
 
     private async Task<bool> PostDigestAsync(AppDbContext db, string channel, string url, string json, int count, CancellationToken ct, string? signingSecret = null)
     {
-        var log = new NotificationLog { TriggeredAlertId = Guid.Empty, PolicyName = $"Daily digest ({count})", Channel = channel, Target = TextLimits.Truncate(url, 120) };
+        var log = new NotificationLog { TriggeredAlertId = Guid.Empty, PolicyName = $"Daily digest ({count})", Channel = channel, Target = RedactWebhookUrl(url) };
         try
         {
-            var http = httpFactory.CreateClient();
+            var http = httpFactory.CreateClient(WebhookClient);
             http.Timeout = TimeSpan.FromSeconds(15);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
             AddWebhookSignature(content.Headers, json, signingSecret);
@@ -410,10 +413,10 @@ public sealed class NotificationSender(
 
     private async Task PostJsonAsync(AppDbContext db, string channel, string url, string json, TriggeredAlert a, CancellationToken ct, string? signingSecret = null)
     {
-        var log = new NotificationLog { TriggeredAlertId = a.Id, PolicyName = a.PolicyName, Channel = channel, Target = TextLimits.Truncate(url, 120) };
+        var log = new NotificationLog { TriggeredAlertId = a.Id, PolicyName = a.PolicyName, Channel = channel, Target = RedactWebhookUrl(url) };
         try
         {
-            var http = httpFactory.CreateClient();
+            var http = httpFactory.CreateClient(WebhookClient);
             http.Timeout = TimeSpan.FromSeconds(15);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
             AddWebhookSignature(content.Headers, json, signingSecret);
@@ -429,6 +432,20 @@ public sealed class NotificationSender(
             logger.LogWarning(ex, "Notification {Channel} failed for policy {Policy}", channel, a.PolicyName);
         }
         db.NotificationLogs.Add(log);
+    }
+
+    /// <summary>
+    /// A webhook URL as delivery history may show it: scheme, host and port only. The path
+    /// and query are the credential (whoever holds them can post to the channel), and
+    /// history is readable by Analysts while the URL itself is Admin-only.
+    /// </summary>
+    internal static string RedactWebhookUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "";
+        // Uri.Authority leaves out any user:password@ part.
+        return Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            ? TextLimits.Truncate($"{uri.Scheme}://{uri.Authority}", 120)
+            : "[redacted]";
     }
 
     private static void AddWebhookSignature(HttpContentHeaders headers, string json, string? signingSecret)
